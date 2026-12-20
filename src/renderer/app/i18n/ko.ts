@@ -43,6 +43,7 @@ export const ko = {
   imageSaveFailed: '이미지를 저장하지 못했습니다: {reason}',
   exportHtml: 'HTML 내보내기',
   exportPdf: 'PDF 내보내기',
+  exportDocx: 'Word 내보내기',
   print: '인쇄',
   printFailed: '인쇄하지 못했습니다: {reason}',
   exported: '내보냈습니다: {path}',

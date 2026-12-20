@@ -24,3 +24,6 @@ export const BOLD_FONT_WORD = '굵'
 export const TITLE_STYLE = '제목'
 export const HEADING_STYLE = '제목'
 export const OUTLINE_STYLE = '개요'
+
+/** Default Korean font of Word documents ("Malgun Gothic"): written into exported .docx files. */
+export const WORD_KOREAN_FONT = '맑은 고딕'

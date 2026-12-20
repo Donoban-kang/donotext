@@ -35,6 +35,13 @@ test('PDF export goes through the PDF channel', async ({ page }) => {
   await expect(page.getByTestId('toast')).toContainText('/exports/a.pdf')
 })
 
+test('Word export writes the Markdown through the Word channel', async ({ page }) => {
+  await openSeed(page, { '/w/a.md': '# 제목\n\n| a | b |\n| - | - |\n| 1 | 2 |\n' }, ['/w/a.md'])
+  await page.getByRole('button', { name: 'Word 내보내기' }).click()
+  await expect(page.getByTestId('toast')).toContainText('/exports/a.docx')
+  expect(await exported(page, '/exports/a.docx')).toContain('# 제목')
+})
+
 test('the 인쇄 button and Ctrl+P open the print dialog for the active document', async ({ page }) => {
   await openSeed(page, { '/w/a.md': '# 제목\n' }, ['/w/a.md'])
   const count = (): Promise<number> => page.evaluate(() => window.__mock!.printCount())
@@ -48,6 +55,7 @@ test('export buttons are disabled without a markdown document', async ({ page })
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'HTML 내보내기' })).toBeDisabled()
   await expect(page.getByRole('button', { name: '인쇄' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Word 내보내기' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'PDF 내보내기' })).toBeDisabled()
 })
 

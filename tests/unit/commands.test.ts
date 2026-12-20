@@ -453,6 +453,18 @@ describe('printActive', () => {
   })
 })
 
+describe('exportActive as Word', () => {
+  it('sends the Markdown source itself, without building html', async () => {
+    const ctx = setup({ '/w/메모.md': '# t\n' })
+    const id = await openA(ctx, '/w/메모.md')
+    ctx.flush.mockImplementation(() => ctx.documents.getState().setText(id, 'flushed', 'p'))
+    const spy = vi.spyOn(ctx.api, 'exportDocx').mockResolvedValue('/out/메모.docx')
+    expect(await ctx.commands.exportActive('docx')).toBe('/out/메모.docx')
+    expect(spy).toHaveBeenCalledWith('flushed', '메모.md', '/w/메모.md')
+    expect(ctx.buildExport).not.toHaveBeenCalled()
+  })
+})
+
 describe('exportActive', () => {
   it('builds the html from the flushed text and sends it with the file name and path', async () => {
     const ctx = setup({ '/w/메모.md': '# t\n' })

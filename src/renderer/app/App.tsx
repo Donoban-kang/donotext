@@ -127,6 +127,10 @@ export function App(): React.ReactElement {
           <Icon name="pdf" />
           <span className="dn-lbl">{t('exportPdf')}</span>
         </button>
+        <button className="dn-btn" title={t('exportDocx')} disabled={!canToggle} onClick={() => void c.exportActive('docx')}>
+          <Icon name="word" />
+          <span className="dn-lbl">{t('exportDocx')}</span>
+        </button>
         <button className="dn-btn" title={`${t('print')} (Ctrl+P)`} data-testid="print-doc" disabled={!canToggle} onClick={() => void c.printActive()}>
           <Icon name="print" />
           <span className="dn-lbl">{t('print')}</span>

@@ -25,6 +25,9 @@ files:
   - '!node_modules/tesseract.js-core/tesseract-core-lstm.*'
   - '!node_modules/tesseract.js-core/tesseract-core-simd-lstm.*'
   - '!node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.*'
+  # docx (Word export): the main process loads dist/index.cjs only; the other bundles, type files and the browser builds are not used
+  - '!node_modules/docx/dist/*.{d.ts,d.cts,mjs,iife.js,umd.cjs}'
+  - '!node_modules/docx/dist/{bibliography,charts,embedded-files,html,layout,macros,math,shapes,signature-lines,watermarks}.cjs'
 # The import runs in worker threads, which cannot read files inside app.asar: pdfjs is loaded by file path, and the OCR
 # engine starts its own worker thread from a script file and loads its WebAssembly core from disk, so the engine and
 # everything its worker requires must sit outside app.asar.

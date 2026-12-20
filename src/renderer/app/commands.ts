@@ -369,11 +369,11 @@ export function createCommands(deps: CommandDeps) {
   }
 
   /** Exports the active document as a standalone HTML file or a PDF. Resolves to the file path, or null. */
-  async function exportActive(kind: 'html' | 'pdf'): Promise<string | null> {
+  async function exportActive(kind: 'html' | 'pdf' | 'docx'): Promise<string | null> {
     flush()
     const id = activeDocId()
     const first = id ? docs().docs[id] : undefined
-    if (!id || !first || first.sourceOnly || !deps.buildExport) {
+    if (!id || !first || first.sourceOnly || (kind !== 'docx' && !deps.buildExport)) {
       notify({ kind: 'warning', message: t('exportNeedsMarkdown') })
       return null
     }
@@ -381,8 +381,12 @@ export function createCommands(deps: CommandDeps) {
     const doc = docs().docs[id]
     const title = doc.name.replace(/\.[^.]*$/, '')
     try {
-      const html = deps.buildExport(doc.text, title)
-      const out = kind === 'html' ? await api.exportHtml(html, doc.name, doc.path) : await api.exportPdf(html, doc.name, doc.path)
+      const out =
+        kind === 'docx'
+          ? await api.exportDocx(doc.text, doc.name, doc.path)
+          : kind === 'html'
+            ? await api.exportHtml(deps.buildExport!(doc.text, title), doc.name, doc.path)
+            : await api.exportPdf(deps.buildExport!(doc.text, title), doc.name, doc.path)
       if (out) notify({ kind: 'info', message: t('exported', { path: out }) })
       return out
     } catch (e) {

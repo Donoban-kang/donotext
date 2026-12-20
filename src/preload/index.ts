@@ -44,6 +44,7 @@ const api: DonotextApi = {
   loadBackups: () => ipcRenderer.invoke(IPC.loadBackups),
   exportHtml: (html, name, docPath) => ipcRenderer.invoke(IPC.exportHtml, html, name, docPath),
   exportPdf: (html, name, docPath) => ipcRenderer.invoke(IPC.exportPdf, html, name, docPath),
+  exportDocx: (markdown, name, docPath) => ipcRenderer.invoke(IPC.exportDocx, markdown, name, docPath),
   printDocument: (html, name, docPath) => ipcRenderer.invoke(IPC.printDocument, html, name, docPath),
   saveImage: (docPath, bytes, ext) => ipcRenderer.invoke(IPC.saveImage, docPath, bytes, ext),
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
