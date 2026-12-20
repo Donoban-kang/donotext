@@ -62,6 +62,31 @@ async function renderPdf(html: string): Promise<Uint8Array> {
   }
 }
 
+/** Shows the system print dialog for a complete HTML document, rendered in a hidden window that cannot run scripts. */
+async function printHtml(html: string): Promise<boolean> {
+  const dir = await mkdtemp(join(tmpdir(), 'donotext-print-'))
+  const file = join(dir, 'document.html')
+  await writeFile(file, html, 'utf8')
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
+  })
+  try {
+    await win.loadFile(file)
+    return await new Promise<boolean>((resolve, reject) => {
+      win.webContents.print({ silent: false, printBackground: true }, (success, reason) => {
+        // Closing the dialog without printing is not an error.
+        if (success) resolve(true)
+        else if (/cancel/i.test(reason)) resolve(false)
+        else reject(new Error(reason))
+      })
+    })
+  } finally {
+    win.destroy()
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
@@ -125,7 +150,8 @@ if (gotLock) void app.whenReady().then(() => {
         const res = mainWindow ? await dialog.showSaveDialog(mainWindow, opts) : await dialog.showSaveDialog(opts)
         return res.canceled || !res.filePath ? null : res.filePath
       },
-      renderPdf
+      renderPdf,
+      printHtml
     }),
     imports: importService,
     sessions,

@@ -391,6 +391,24 @@ export function createCommands(deps: CommandDeps) {
     }
   }
 
+  /** Opens the system print dialog for the active document. Resolves to true when it was sent to a printer. */
+  async function printActive(): Promise<boolean> {
+    flush()
+    const id = activeDocId()
+    const first = id ? docs().docs[id] : undefined
+    if (!id || !first || first.sourceOnly || !deps.buildExport) {
+      notify({ kind: 'warning', message: t('exportNeedsMarkdown') })
+      return false
+    }
+    const doc = docs().docs[id]
+    try {
+      return await api.printDocument(deps.buildExport(doc.text, doc.name.replace(/\.[^.]*$/, '')), doc.name, doc.path)
+    } catch (e) {
+      notify({ kind: 'error', message: t('printFailed', { reason: reason(e) }) })
+      return false
+    }
+  }
+
   /** Splits the active pane; the new pane shows the same tab so one file can be viewed twice. */
   function splitActive(dir: 'row' | 'col'): boolean {
     const active = lay().getActiveTab()
@@ -470,7 +488,7 @@ export function createCommands(deps: CommandDeps) {
     lay().setTabView(a.leafId, a.index, a.tab.view === 'wysiwyg' ? 'source' : 'wysiwyg')
   }
 
-  return { openFile, openPath, exportActive, confirmQuit, reloadFromDisk, keepLocal, splitActive, closePane, compareDocs, focusPane, toggleScrollLink, newUntitled, saveActive, saveAsActive, closeTab, closeActiveTab, toggleView, saveDoc, replaceOriginal, replaceAndClose, openDropped, importDocument }
+  return { openFile, openPath, exportActive, printActive, confirmQuit, reloadFromDisk, keepLocal, splitActive, closePane, compareDocs, focusPane, toggleScrollLink, newUntitled, saveActive, saveAsActive, closeTab, closeActiveTab, toggleView, saveDoc, replaceOriginal, replaceAndClose, openDropped, importDocument }
 }
 
 export type Commands = ReturnType<typeof createCommands>

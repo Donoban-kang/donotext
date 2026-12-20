@@ -12,13 +12,14 @@ let fsvc: FsService
 let target: string | null
 const showSaveDialog = vi.fn(async (_o: { defaultName: string; ext: 'html' | 'pdf' }) => target)
 const renderPdf = vi.fn(async (_html: string) => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]))
+const printHtml = vi.fn(async (_html: string) => true)
 let svc: ExportService
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'donotext-export-'))
   fsvc = new FsService()
   fsvc.grant(dir)
-  svc = new ExportService(fsvc, new ImageService(fsvc), { showSaveDialog, renderPdf })
+  svc = new ExportService(fsvc, new ImageService(fsvc), { showSaveDialog, renderPdf, printHtml })
   target = join(dir, 'out.html')
   showSaveDialog.mockClear()
   renderPdf.mockClear()
@@ -87,6 +88,21 @@ describe('exportPdf and remote content', () => {
     const html = page("default-src 'none'; img-src data: http: https: file:")
     await svc.exportHtml(html, 'a', null)
     expect(await readFile(target!, 'utf8')).toBe(html)
+  })
+})
+
+describe('printDocument', () => {
+  it('prints without asking for a file and without remote images', async () => {
+    printHtml.mockClear()
+    const html = `<meta http-equiv="Content-Security-Policy" content="img-src data: https:"><p>x</p>`
+    expect(await svc.printDocument(html, null)).toBe(true)
+    expect(showSaveDialog).not.toHaveBeenCalled()
+    expect(printHtml.mock.calls[0][0]).toContain('img-src data:')
+    expect(printHtml.mock.calls[0][0]).not.toContain('https:')
+  })
+  it('passes on a cancelled dialog', async () => {
+    printHtml.mockResolvedValueOnce(false)
+    expect(await svc.printDocument('<p>x</p>', null)).toBe(false)
   })
 })
 

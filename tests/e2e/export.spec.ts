@@ -35,9 +35,19 @@ test('PDF export goes through the PDF channel', async ({ page }) => {
   await expect(page.getByTestId('toast')).toContainText('/exports/a.pdf')
 })
 
+test('the 인쇄 button and Ctrl+P open the print dialog for the active document', async ({ page }) => {
+  await openSeed(page, { '/w/a.md': '# 제목\n' }, ['/w/a.md'])
+  const count = (): Promise<number> => page.evaluate(() => window.__mock!.printCount())
+  await page.getByRole('button', { name: '인쇄' }).click()
+  await expect.poll(count).toBe(1)
+  await page.keyboard.press('ControlOrMeta+p')
+  await expect.poll(count).toBe(2)
+})
+
 test('export buttons are disabled without a markdown document', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'HTML 내보내기' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '인쇄' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'PDF 내보내기' })).toBeDisabled()
 })
 

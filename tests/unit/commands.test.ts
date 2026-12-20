@@ -427,6 +427,32 @@ describe('compareDocs', () => {
   })
 })
 
+describe('printActive', () => {
+  it('sends the built html to the print dialog', async () => {
+    const ctx = setup({ '/w/메모.md': '# t\n' })
+    await openA(ctx, '/w/메모.md')
+    const spy = vi.spyOn(ctx.api, 'printDocument').mockResolvedValue(true)
+    expect(await ctx.commands.printActive()).toBe(true)
+    expect(spy).toHaveBeenCalledWith('<html><title>메모</title># t\n</html>', '메모.md', '/w/메모.md')
+  })
+  it('returns false without a message when the dialog is cancelled', async () => {
+    const ctx = setup()
+    await openA(ctx)
+    vi.spyOn(ctx.api, 'printDocument').mockResolvedValue(false)
+    expect(await ctx.commands.printActive()).toBe(false)
+    expect(ctx.notify).not.toHaveBeenCalled()
+  })
+  it('warns when there is nothing to print and reports failures', async () => {
+    const ctx = setup()
+    expect(await ctx.commands.printActive()).toBe(false)
+    expect(ctx.notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'warning' }))
+    await openA(ctx)
+    vi.spyOn(ctx.api, 'printDocument').mockRejectedValue(new Error('no printer'))
+    expect(await ctx.commands.printActive()).toBe(false)
+    expect(ctx.notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'error', message: expect.stringContaining('no printer') }))
+  })
+})
+
 describe('exportActive', () => {
   it('builds the html from the flushed text and sends it with the file name and path', async () => {
     const ctx = setup({ '/w/메모.md': '# t\n' })
