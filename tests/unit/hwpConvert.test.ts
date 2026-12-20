@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { runConversion } from '../../src/main/import/convert'
 import { convertHwp, HwpEncryptedError, HwpFormatError } from '../../src/main/import/hwpConvert'
 import { importFormatOf } from '../../src/shared/importTypes'
-import { charShapeRec, equationCtrl, footnoteCtrl, makeHwp, numberingRec, para, paraShapeRec, styleRec, tableCtrl } from './helpers/hwpFiles'
+import { charShapeRec, equationCtrl, footnoteCtrl, hyperlinkCtrl, makeHwp, numberingRec, para, paraShapeRec, styleRec, tableCtrl } from './helpers/hwpFiles'
 
 const md = async (...a: Parameters<typeof makeHwp>): Promise<string> => (await convertHwp(makeHwp(...a))).markdown
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(__dirname, '../fixtures/import', name)))
@@ -110,6 +110,37 @@ describe('tables, notes and equations', () => {
   it('keeps footnotes as notes at the end', async () => {
     const out = await md({ sections: [[para('본문\u0002입니다.', { ctrls: [footnoteCtrl('각주 내용')] })]] })
     expect(out).toBe('본문[^1]입니다.\n\n[^1]: 각주 내용\n')
+  })
+
+  it('keeps bold text and footnotes inside table cells', async () => {
+    const out = await md({
+      docInfo: [charShapeRec(false), charShapeRec(true)],
+      sections: [
+        [
+          para('본문\u0002', { ctrls: [footnoteCtrl('본문 각주')] }),
+          para('\u0002', {
+            ctrls: [tableCtrl([['구분', '값'], [['굵게 보통', { runs: [[0, 1], [2, 0]] }], ['셀\u0002끝', { ctrls: [footnoteCtrl('셀 각주', 3)] }]]])]
+          })
+        ]
+      ]
+    })
+    expect(out).toContain('| **굵게** 보통 | 셀[^2]끝 |')
+    expect(out).toContain('[^1]: 본문 각주')
+    expect(out).toContain('[^2]: 셀 각주')
+  })
+
+  it('writes a hyperlink field as a Markdown link', async () => {
+    const out = await md({
+      sections: [[para('보기 \u0003누리집\u0004 끝', { ctrls: [hyperlinkCtrl('https\\://example.com/a;1;0;0;')] })]]
+    })
+    expect(out).toBe('보기 [누리집](https://example.com/a) 끝\n')
+  })
+
+  it('leaves other link types as plain text', async () => {
+    const out = await md({
+      sections: [[para('\u0003열기\u0004', { ctrls: [hyperlinkCtrl('javascript\\:alert(1);1;0;0;')] })]]
+    })
+    expect(out).toBe('열기\n')
   })
 
   it('writes an equation script as inline code', async () => {

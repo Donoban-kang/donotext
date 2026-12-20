@@ -28,13 +28,15 @@ export interface Seg {
   bold?: boolean
   code?: boolean
   raw?: boolean
+  /** The text is a link to this address. */
+  href?: string
 }
 
 export type Block =
   | { kind: 'heading'; level: number; text: string }
   | { kind: 'paragraph'; md: string }
   | { kind: 'item'; key: number; level: number; ordered: number | null; md: string }
-  | { kind: 'table'; rows: string[][] }
+  | { kind: 'table'; rows: string[][]; /** cells already hold Markdown */ raw?: boolean }
 
 /** Joins runs of text: spaces collapse, and the ends are trimmed. */
 export function tidy(segs: Seg[]): Seg[] {
@@ -43,7 +45,7 @@ export function tidy(segs: Seg[]): Seg[] {
     const text = s.raw || s.code ? s.text : s.text.replace(/\s+/g, ' ')
     if (text === '') continue
     const prev = out[out.length - 1]
-    if (prev && !prev.raw && !prev.code && !s.raw && !s.code && !!prev.bold === !!s.bold) prev.text += text
+    if (prev && !prev.raw && !prev.code && !s.raw && !s.code && !!prev.bold === !!s.bold && prev.href === s.href) prev.text += text
     else out.push({ ...s, text })
   }
   // double spaces across segment borders
@@ -77,11 +79,12 @@ function dropPrefix(segs: Seg[], n: number): Seg[] {
   return tidy(out)
 }
 
-function inlineMarkdown(segs: Seg[]): string {
+export function inlineMarkdown(segs: Seg[]): string {
   let out = ''
   for (const s of segs) {
     if (s.raw) out += s.text
     else if (s.code) out += `\`${s.text.replace(/`/g, "'")}\``
+    else if (s.href) out += `[${escapeInline(s.text)}](${s.href})`
     else if (s.bold) {
       const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s.text)!
       out += m[2] ? `${m[1]}**${escapeInline(m[2])}**${m[3]}` : s.text
@@ -192,7 +195,7 @@ export function render(blocks: Block[], notes: string[]): string {
       }
       case 'table': {
         const cols = Math.max(...b.rows.map((r) => r.length))
-        const cell = (s: string | undefined): string => escapeInline(s ?? '') || ' '
+        const cell = (s: string | undefined): string => (b.raw ? (s ?? '').replace(/\n/g, ' ') : escapeInline(s ?? '')) || ' '
         const row = (r: string[]): string => `| ${Array.from({ length: cols }, (_, k) => cell(r[k])).join(' | ')} |`
         const [head, ...rest] = b.rows
         piece = [row(head!), `| ${Array.from({ length: cols }, () => '---').join(' | ')} |`, ...rest.map(row)].join('\n')
