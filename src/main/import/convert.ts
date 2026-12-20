@@ -12,6 +12,7 @@ import { rotate, type Gray } from './pageBitmap'
 import { encodeGrayPng } from './pngEncode'
 import { PdfEncryptedError, PdfSession } from './pdfExtract'
 import { layoutPdf, type PdfPageInput } from './pdfLayout'
+import { convertHwpx, HwpxEncryptedError } from './hwpxConvert'
 import { convertPptx } from './pptxConvert'
 import type { Converted } from './types'
 import { UnsafeArchiveError } from './zipGuard'
@@ -171,6 +172,8 @@ export async function runConversion(job: ImportJob, onProgress?: ProgressFn): Pr
         return await convertXlsx(job.bytes)
       case 'pptx':
         return await convertPptx(job.bytes, job.labels)
+      case 'hwpx':
+        return await convertHwpx(job.bytes)
       case 'html':
         return convertHtml(job.bytes)
       case 'image':
@@ -180,7 +183,7 @@ export async function runConversion(job: ImportJob, onProgress?: ProgressFn): Pr
     // set DONOTEXT_DEBUG=1 to see the original error (the user only sees a short message)
     if (process.env['DONOTEXT_DEBUG']) console.error('[import]', e)
     if (e instanceof JobFailure) throw e
-    if (e instanceof PdfEncryptedError) throw new JobFailure('encrypted')
+    if (e instanceof PdfEncryptedError || e instanceof HwpxEncryptedError) throw new JobFailure('encrypted')
     if (e instanceof UnsafeArchiveError) throw new JobFailure('tooLarge')
     if (e instanceof ImageDecodeError) throw new JobFailure('unreadable')
     throw new JobFailure('unreadable')
