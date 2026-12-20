@@ -102,7 +102,7 @@ export function registerIpc({ fs, sessions, watcher, images, exports, imports, g
     const win = getWindow()
     const opts = {
       properties: ['openFile', 'multiSelections'] as Array<'openFile' | 'multiSelections'>,
-      filters: [{ name: 'Documents', extensions: ['pdf', 'docx', 'xlsx', 'pptx', 'hwpx', 'html', 'htm', 'png', 'jpg', 'jpeg', 'tif', 'tiff', 'bmp', 'gif'] }, allFilter]
+      filters: [{ name: 'Documents', extensions: ['pdf', 'docx', 'xlsx', 'pptx', 'hwp', 'hwpx', 'html', 'htm', 'png', 'jpg', 'jpeg', 'tif', 'tiff', 'bmp', 'gif'] }, allFilter]
     }
     const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     if (res.canceled || res.filePaths.length === 0) return null

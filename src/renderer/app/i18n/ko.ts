@@ -143,7 +143,7 @@ export const ko = {
   importDoc: '가져오기',
   importOcrNote: '글자 인식(OCR)으로 읽은 문서예요. 형광펜으로 표시된 줄은 인식이 불확실하니 원본과 꼭 대조해 주세요.',
   importProgress: '"{name}" 글자 인식 중… {done}/{total}쪽',
-  importDocTitle: 'PDF, Word, Excel, PowerPoint, 한글(HWPX) 문서와 사진·스캔 그림(PNG, JPG, TIFF, BMP, GIF)을 마크다운으로 가져오기',
+  importDocTitle: 'PDF, Word, Excel, PowerPoint, 한글(HWP, HWPX) 문서와 사진·스캔 그림(PNG, JPG, TIFF, BMP, GIF)을 마크다운으로 가져오기',
   importSlideLabel: '슬라이드',
   importNotesLabel: '발표자 노트',
   importing: '"{name}"을(를) 변환하고 있어요…',
@@ -243,7 +243,7 @@ export const ko = {
   helpPrivacy: '버튼을 누를 때만 GitHub에 최신 버전을 물어봐요. 문서 내용은 어디로도 보내지 않아요.',
   helpImport: '문서 가져오기',
   helpImportBody:
-    'PDF, Word(.docx), Excel(.xlsx), PowerPoint(.pptx), 한글(.hwpx) 문서와 사진·스캔 그림(PNG, JPG, TIFF, BMP, GIF)을 마크다운으로 바꿔 새 문서로 열어요. 위쪽 "가져오기" 버튼을 누르거나 파일을 창에 끌어다 놓으세요. 여러 파일을 한꺼번에 골라도 돼요. 원본 파일은 바뀌지 않아요. 스캔한 그림 PDF와 사진은 인터넷 없이 이 컴퓨터 안에서 글자 인식(OCR)으로 읽고, 인식이 불확실한 줄은 형광펜으로 표시해요. 글자 오류가 있을 수 있으니 원본과 꼭 비교해 주세요. 그림은 가져오지 않아요.',
+    'PDF, Word(.docx), Excel(.xlsx), PowerPoint(.pptx), 한글(.hwp, .hwpx) 문서와 사진·스캔 그림(PNG, JPG, TIFF, BMP, GIF)을 마크다운으로 바꿔 새 문서로 열어요. 위쪽 "가져오기" 버튼을 누르거나 파일을 창에 끌어다 놓으세요. 여러 파일을 한꺼번에 골라도 돼요. 원본 파일은 바뀌지 않아요. 스캔한 그림 PDF와 사진은 인터넷 없이 이 컴퓨터 안에서 글자 인식(OCR)으로 읽고, 인식이 불확실한 줄은 형광펜으로 표시해요. 글자 오류가 있을 수 있으니 원본과 꼭 비교해 주세요. 그림은 가져오지 않아요.',
   helpShortcuts: '단축키',
   helpToggleView: '소스 모드 ↔ WYSIWYG 전환',
   helpPrevPane: '이전 창으로 이동',
