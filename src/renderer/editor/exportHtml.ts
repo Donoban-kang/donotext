@@ -20,6 +20,7 @@ blockquote{border-left:3px solid #bbb;margin-left:0;padding-left:14px;color:#555
 img{max-width:100%}
 ul[data-type="taskList"]{list-style:none;padding-left:4px}
 math[display="block"]{display:block;text-align:center;margin:12px 0}
+@page{size:A4;margin:18mm 16mm 20mm;@bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui,"Noto Sans KR",sans-serif;color:#777}}
 @media print{main{max-width:none;padding:0}}
 `
 
