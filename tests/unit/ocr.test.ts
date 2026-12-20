@@ -141,6 +141,22 @@ describe('OCR of scans (real engine)', () => {
     expect(steps).toEqual(['0/1', '1/1'])
   }, 60_000)
 
+  it.each(['scan-sample.bmp', 'scan-sample.gif', 'scan-g4.tif'])('reads %s like the PNG', async (name) => {
+    const r = await runConversion({ ...base, format: 'image', bytes: load(name) })
+    expect(r.markdown).toContain('AICBM')
+    expect(flat(r.markdown)).toContain(flat('수신 각급 학교장'))
+    expect(r.warnings[0]).toEqual({ code: 'ocrUsed', count: 1 })
+  }, 60_000)
+
+  it('reads every page of a multi-page TIFF, separated by a rule, with progress per page', async () => {
+    const steps: string[] = []
+    const r = await runConversion({ ...base, format: 'image', bytes: load('scan-sample.tif') }, (d, t) => steps.push(`${d}/${t}`))
+    expect(r.markdown.split('\n\n---\n\n')).toHaveLength(2)
+    expect(r.markdown.match(/AICBM/g)).toHaveLength(2)
+    expect(r.warnings[0]).toEqual({ code: 'ocrUsed', count: 2 })
+    expect(steps).toEqual(['0/2', '1/2', '2/2'])
+  }, 120_000)
+
   it('reads a page that was scanned sideways', async () => {
     const r = await runConversion({ ...base, format: 'image', bytes: load('scan-sideways.png') })
     expect(r.markdown).toContain('AICBM')

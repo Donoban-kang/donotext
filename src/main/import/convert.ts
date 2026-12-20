@@ -6,7 +6,7 @@ import { IMPORT_MAX_OCR_PAGES, IMPORT_MAX_PDF_PAGES } from '../../shared/importT
 import { convertDocx } from './docxConvert'
 import { convertHtml } from './htmlConvert'
 import { markdownStats } from './markdownStats'
-import { decodeToGray, ImageDecodeError } from './decodeImage'
+import { decodeAllToGray, ImageDecodeError } from './decodeImage'
 import { createOcrEngine, mergeHighlights, ocrPageToLayout, recognizeUpright, type OcrEngine, type OcrPaths } from './ocr'
 import { rotate, type Gray } from './pageBitmap'
 import { encodeGrayPng } from './pngEncode'
@@ -140,22 +140,38 @@ async function convertPdf(job: ImportJob, onProgress?: ProgressFn): Promise<Conv
 
 async function convertImage(job: ImportJob, onProgress?: ProgressFn): Promise<Converted> {
   if (!job.ocr) throw new JobFailure('ocrUnavailable')
-  const gray = decodeToGray(job.bytes) // fails early (before the engine starts) on a broken or unsupported picture
-  onProgress?.(0, 1)
+  // fails early (before the engine starts) on a broken or unsupported picture; a TIFF may hold many pages
+  const { pages, total } = decodeAllToGray(job.bytes, IMPORT_MAX_OCR_PAGES)
+  onProgress?.(0, pages.length)
   const engine = await createOcrEngine(job.ocr)
   try {
-    const result = await readGray(engine, gray)
-    const laid = ocrPageToLayout(result)
-    const laidOut = layoutPdf([laid.input])
+    const parts: string[] = []
+    let uncertain = 0
+    let read = 0
+    let removedLines = 0
+    for (const [k, gray] of pages.entries()) {
+      const laid = ocrPageToLayout(await readGray(engine, gray))
+      if (laid.input.items.length > 0) {
+        const laidOut = layoutPdf([laid.input])
+        const text = mergeHighlights(laidOut.markdown)
+        if (text.trim()) {
+          parts.push(text.trimEnd())
+          read++
+          uncertain += laid.uncertain
+          removedLines += laidOut.stats.removedLines ?? 0
+        }
+      }
+      onProgress?.(k + 1, pages.length)
+    }
     const warnings: ImportWarning[] = []
-    let markdown = laid.input.items.length > 0 ? mergeHighlights(laidOut.markdown) : ''
+    let markdown = parts.length ? `${parts.join('\n\n---\n\n')}\n` : ''
     if (markdown.trim()) {
       markdown = withNote(markdown, job.labels.ocrNote)
-      warnings.push({ code: 'ocrUsed', count: 1 })
-      if (laid.uncertain > 0) warnings.push({ code: 'ocrUncertain', count: laid.uncertain })
+      warnings.push({ code: 'ocrUsed', count: read })
+      if (uncertain > 0) warnings.push({ code: 'ocrUncertain', count: uncertain })
     } else warnings.push({ code: 'noText' })
-    onProgress?.(1, 1)
-    return { markdown, warnings, stats: { ...markdownStats(markdown), removedLines: laidOut.stats.removedLines } }
+    if (total > pages.length) warnings.push({ code: 'pagesTruncated', count: total - pages.length })
+    return { markdown, warnings, stats: { ...markdownStats(markdown), removedLines } }
   } finally {
     await engine.close()
   }
