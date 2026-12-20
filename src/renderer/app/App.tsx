@@ -51,6 +51,7 @@ export function App(): React.ReactElement {
       if (key === 'o') run(c.openFile)
       else if (key === 's') run(e.shiftKey ? c.saveAsActive : c.saveActive)
       else if (key === 'n') run(c.newUntitled)
+      else if (key === 'p' && !e.shiftKey) run(c.printActive)
       else if (key === 'w') run(c.closeActiveTab)
       else if (key === '/') run(c.toggleView)
       else if (e.key === ',') run(() => useDialogs.getState().setSettingsOpen(true))
@@ -125,6 +126,10 @@ export function App(): React.ReactElement {
         <button className="dn-btn" title={t('exportPdf')} disabled={!canToggle} onClick={() => void c.exportActive('pdf')}>
           <Icon name="pdf" />
           <span className="dn-lbl">{t('exportPdf')}</span>
+        </button>
+        <button className="dn-btn" title={`${t('print')} (Ctrl+P)`} data-testid="print-doc" disabled={!canToggle} onClick={() => void c.printActive()}>
+          <Icon name="print" />
+          <span className="dn-lbl">{t('print')}</span>
         </button>
         <span className="dn-grow" />
         <button className="dn-chip dn-chip-mode" disabled={!activeView || !canToggle} onClick={() => c.toggleView()}>

@@ -8,6 +8,8 @@ export interface ExportDeps {
   showSaveDialog(opts: { defaultName: string; ext: 'html' | 'pdf' }): Promise<string | null>
   /** Renders a complete HTML document to PDF bytes. */
   renderPdf(html: string): Promise<Uint8Array>
+  /** Shows the system print dialog for a complete HTML document; true when printed, false when cancelled. */
+  printHtml(html: string): Promise<boolean>
 }
 
 function suggestedFileName(name: string, ext: string): string {
@@ -44,6 +46,12 @@ export class ExportService {
     const standalone = await inlineLocalImages(html, docDir, (p) => this.images.read(p))
     await this.fs.writeBinary(target, await this.deps.renderPdf(withoutRemoteImages(standalone)))
     return target
+  }
+
+  async printDocument(html: string, docPath: string | null): Promise<boolean> {
+    const docDir = docPath ? dirname(resolve(docPath)) : null
+    const standalone = await inlineLocalImages(html, docDir, (p) => this.images.read(p))
+    return this.deps.printHtml(withoutRemoteImages(standalone))
   }
 
   private async chooseTarget(name: string, ext: 'html' | 'pdf', docPath: string | null): Promise<string | null> {

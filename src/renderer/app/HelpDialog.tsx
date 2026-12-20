@@ -9,6 +9,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl+N', t('newDoc')],
   ['Ctrl+S', t('save')],
   ['Ctrl+Shift+S', t('saveAs')],
+  ['Ctrl+P', t('print')],
   ['Ctrl+W', t('closeTab')],
   ['Ctrl+/', t('helpToggleView')],
   ['Ctrl+,', t('settings')],

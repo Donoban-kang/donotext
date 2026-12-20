@@ -30,6 +30,7 @@ export const IPC = {
   loadBackups: 'session:backups',
   exportHtml: 'export:html',
   exportPdf: 'export:pdf',
+  printDocument: 'export:print',
   saveImage: 'image:save',
   openExternal: 'app:openExternal',
   getAppInfo: 'app:info',
@@ -64,6 +65,8 @@ export interface DonotextApi {
   /** Both resolve to the chosen file path, or null when the user cancels the save dialog. */
   exportHtml(html: string, suggestedName: string, docPath: string | null): Promise<string | null>
   exportPdf(html: string, suggestedName: string, docPath: string | null): Promise<string | null>
+  /** Opens the system print dialog for the document; true when it was sent to a printer, false when cancelled. */
+  printDocument(html: string, name: string, docPath: string | null): Promise<boolean>
   saveImage(docPath: string | null, bytes: Uint8Array, ext: string): Promise<string>
   openExternal(url: string): Promise<void>
   getAppInfo(): Promise<AppInfo>

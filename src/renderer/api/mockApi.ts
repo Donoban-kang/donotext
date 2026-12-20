@@ -40,6 +40,8 @@ export interface MockController {
   setImportDelay(ms: number): void
   /** Paths the app asked to convert, in order (null for the picker dialog). */
   importCalls: Array<string | null>
+  /** How many times the print dialog was opened. */
+  readonly printCount: () => number
   /** What the next "check for updates" will report. */
   setUpdateResult(r: UpdateResult): void
   /** URLs the app asked to open in the browser, in order. */
@@ -82,6 +84,7 @@ export function createMockApi(
   let importDelayMs = 0
   const importWait = (): Promise<void> => (importDelayMs > 0 ? new Promise((r) => setTimeout(r, importDelayMs)) : Promise.resolve())
   const importCalls: Array<string | null> = []
+  let printCalls = 0
 
   for (const [p, text] of Object.entries(seed)) files.set(p, { text, eol: 'lf', bom: false })
 
@@ -192,6 +195,10 @@ export function createMockApi(
     async exportPdf(_html, suggestedName) {
       return `/exports/${suggestedName.replace(/\.[^.]*$/, '')}.pdf`
     },
+    async printDocument() {
+      printCalls += 1
+      return true
+    },
     async saveImage(_docPath, _bytes, ext) {
       if (!(IMAGE_EXTENSIONS as readonly string[]).includes(ext.toLowerCase())) throw new Error('Unsupported image type')
       imageCounter += 1
@@ -292,6 +299,7 @@ export function createMockApi(
       importDelayMs = ms
     },
     importCalls,
+    printCount: () => printCalls,
     setUpdateResult: (r) => {
       nextUpdate = r
     },
