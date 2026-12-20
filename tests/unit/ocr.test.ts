@@ -139,6 +139,10 @@ describe('OCR of scans (real engine)', () => {
     expect(r.markdown).toMatch(/^ {3}- 가\. 점검 기간/m)
     expect(r.warnings[0]).toEqual({ code: 'ocrUsed', count: 1 })
     expect(steps).toEqual(['0/1', '1/1'])
+    // the page picture is kept for the comparison screen
+    expect(r.scan?.parts).toEqual([0])
+    expect(r.scan?.images).toHaveLength(1)
+    expect(r.scan?.images[0]).toMatch(/^data:image\/jpeg;base64,/)
   }, 60_000)
 
   it.each(['scan-sample.bmp', 'scan-sample.gif', 'scan-g4.tif'])('reads %s like the PNG', async (name) => {
@@ -155,6 +159,7 @@ describe('OCR of scans (real engine)', () => {
     expect(r.markdown.match(/AICBM/g)).toHaveLength(2)
     expect(r.warnings[0]).toEqual({ code: 'ocrUsed', count: 2 })
     expect(steps).toEqual(['0/2', '1/2', '2/2'])
+    expect(r.scan?.parts).toEqual([0, 1])
   }, 120_000)
 
   it('reads a page that was scanned sideways', async () => {
@@ -181,6 +186,8 @@ describe('OCR of scans (real engine)', () => {
     expect(r.markdown.indexOf('1쪽은 글자가 들어 있는 쪽입니다.')).toBeGreaterThan(-1)
     expect(r.markdown.indexOf('1쪽은')).toBeLessThan(r.markdown.indexOf('AICBM'))
     expect(r.warnings.find((w) => w.code === 'ocrUsed')).toEqual({ code: 'ocrUsed', count: 1 })
+    // piece 0 is the text page (no picture), piece 1 the scan
+    expect(r.scan?.parts).toEqual([-1, 0])
   }, 60_000)
 
   it('without an OCR engine a scan is reported as having no text (nothing is made up)', async () => {

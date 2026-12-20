@@ -5,6 +5,7 @@ import { flushAllEditors } from '../editor/sync'
 import { allLeaves, findLeaf } from '../layout/tree'
 import type { createDocumentsStore } from '../store/documents'
 import { tabDocIds, type createLayoutStore } from '../store/layoutStore'
+import { useScan } from '../store/scan'
 import { t, type MessageKey } from './i18n'
 
 export type UnsavedChoice = 'save' | 'discard' | 'cancel'
@@ -198,6 +199,7 @@ export function createCommands(deps: CommandDeps) {
     flush()
     const id = docs().openUntitled(name)
     docs().setText(id, outcome.markdown, 'import')
+    if (outcome.scan) useScan.getState().set(id, outcome.scan)
     lay().openDoc(id, 'wysiwyg')
     notify({ kind: 'info', message: t('importDone', { name: outcome.baseName, summary: importSummary(outcome) }) })
     for (const w of outcome.warnings) {

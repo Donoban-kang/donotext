@@ -2,11 +2,13 @@ import type React from 'react'
 import { useEffect } from 'react'
 import { ScrollLinkController } from '../layout/ScrollLinkController'
 import { SplitView } from '../layout/SplitView'
+import { ScanPanel, useScanForActiveDoc } from '../layout/ScanPanel'
 import { allLeaves } from '../layout/tree'
 import { Sidebar } from '../sidebar/Sidebar'
 import { useDocuments } from '../store/documents'
 import { useWorkspace } from '../store/workspace'
 import { useLayout } from '../store/layoutStore'
+import { useScan } from '../store/scan'
 import { getCommands } from './appCommands'
 import { t } from './i18n'
 import { useDialogs } from '../store/ui'
@@ -60,6 +62,8 @@ export function App(): React.ReactElement {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const { scan: activeScan } = useScanForActiveDoc()
+  const scanOpen = useScan((s) => s.open)
   const leafCount = useLayout((s) => allLeaves(s.root).length)
   const linked = useLayout((s) => s.scrollLink !== null)
   const docCount = useDocuments((s) => Object.keys(s.docs).length)
@@ -135,6 +139,10 @@ export function App(): React.ReactElement {
           <Icon name="print" />
           <span className="dn-lbl">{t('print')}</span>
         </button>
+        <button className="dn-btn" title={t('scanToggle')} data-testid="scan-toggle" disabled={!activeScan} aria-pressed={!!activeScan && scanOpen} onClick={() => useScan.getState().setOpen(!scanOpen)}>
+          <Icon name="eye" />
+          <span className="dn-lbl">{t('scanToggle')}</span>
+        </button>
         <span className="dn-grow" />
         <button className="dn-chip dn-chip-mode" disabled={!activeView || !canToggle} onClick={() => c.toggleView()}>
           {/* Both labels are laid out (one hidden) so the button keeps the same width in either mode and nothing next to it moves. */}
@@ -164,6 +172,7 @@ export function App(): React.ReactElement {
         <main className="dn-main">
           <SplitView node={root} />
         </main>
+        <ScanPanel />
       </div>
       <DropZone />
       <ThemeController />
