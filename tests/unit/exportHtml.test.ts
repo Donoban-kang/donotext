@@ -22,6 +22,12 @@ const hostile = [
 ].join('\n')
 
 describe('buildExportHtml', () => {
+  it('prints on A4 with the page number at the bottom (PDF export and printing)', () => {
+    const html = buildExportHtml('본문\n', '문서')
+    expect(html).toContain('@page{size:A4;')
+    expect(html).toContain('@bottom-center{content:counter(page) " / " counter(pages)')
+  })
+
   it('produces a complete, self-contained HTML document', () => {
     const html = buildExportHtml('# 제목\n\n본문\n', '내 문서')
     expect(html.startsWith('<!doctype html>')).toBe(true)

@@ -54,7 +54,7 @@ async function renderPdf(html: string): Promise<Uint8Array> {
   })
   try {
     await win.loadFile(file)
-    const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4' })
+    const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', preferCSSPageSize: true })
     return new Uint8Array(pdf)
   } finally {
     win.destroy()
