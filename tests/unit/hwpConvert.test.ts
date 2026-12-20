@@ -112,6 +112,13 @@ describe('tables, notes and equations', () => {
     expect(out).toBe('본문[^1]입니다.\n\n[^1]: 각주 내용\n')
   })
 
+  it('nests typed dash items under typed circle items', async () => {
+    const out = await md({
+      sections: [[para('ㅇ 항목 하나'), para('- 세부 하나'), para('- 세부 둘'), para('ㅇ 항목 둘'), para('- 세부 셋')]]
+    })
+    expect(out).toBe('- 항목 하나\n  - 세부 하나\n  - 세부 둘\n- 항목 둘\n  - 세부 셋\n')
+  })
+
   it('keeps bold text and footnotes inside table cells', async () => {
     const out = await md({
       docInfo: [charShapeRec(false), charShapeRec(true)],
