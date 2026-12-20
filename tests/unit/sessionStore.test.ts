@@ -76,3 +76,25 @@ describe('backups', () => {
     expect(Object.keys(await store.readBackups())).toEqual(['doc-1'])
   })
 })
+
+describe('page pictures of scanned documents', () => {
+  const scan = { images: ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB'], parts: [0, -1, 1] }
+
+  it('are written, read back and cleared', async () => {
+    await store.writeScan('doc-1', scan)
+    await store.writeScan('doc-2', scan)
+    expect(await store.readScans()).toEqual({ 'doc-1': scan, 'doc-2': scan })
+    await store.clearScan('doc-1')
+    expect(Object.keys(await store.readScans())).toEqual(['doc-2'])
+  })
+
+  it('refuse malformed data and skip damaged files', async () => {
+    await expect(store.writeScan('doc-1', { images: ['https://example.com/x.png'], parts: [0] })).rejects.toThrow()
+    await expect(store.writeScan('doc-1', { images: ['data:image/jpeg;base64,AAAA'], parts: [3] })).rejects.toThrow()
+    await expect(store.writeScan('../evil', scan)).rejects.toThrow()
+    await store.writeScan('doc-2', scan)
+    await mkdir(join(dir, 'scan'), { recursive: true })
+    await writeFile(join(dir, 'scan', 'doc-3.json'), '{ not json')
+    expect(Object.keys(await store.readScans())).toEqual(['doc-2'])
+  })
+})

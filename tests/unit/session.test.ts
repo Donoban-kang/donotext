@@ -4,6 +4,7 @@ import { captureSession, parseSession, restoreSession } from '../../src/renderer
 import { findLeaf, splitLeaf, allLeaves } from '../../src/renderer/layout/tree'
 import { createDocumentsStore } from '../../src/renderer/store/documents'
 import { createLayoutStore } from '../../src/renderer/store/layoutStore'
+import { useScan } from '../../src/renderer/store/scan'
 import { createWorkspaceStore } from '../../src/renderer/store/workspace'
 
 function stores() {
@@ -90,6 +91,19 @@ describe('capture and restore', () => {
     expect(next.workspace.getState().root).toBe('/w')
     expect(next.workspace.getState().recent).toEqual(['/w/a.md'])
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'info' }))
+  })
+
+  it('brings the page pictures of a scanned document along to its new id, and drops those of closed documents', async () => {
+    const { api, notify, ids } = await scenario()
+    const scan = { images: ['data:image/jpeg;base64,AAAA'], parts: [0] }
+    await api.saveScan(ids.untitled, scan)
+    await api.saveScan('closed-doc', scan)
+    useScan.setState({ byDoc: {} })
+    const next = stores()
+    await restoreSession({ api, ...next, notify })
+    const restored = Object.values(next.documents.getState().docs).find((d) => d.path === null)!
+    expect(useScan.getState().byDoc[restored.id]).toEqual(scan)
+    expect(Object.keys(await api.loadScans())).toEqual([restored.id])
   })
 
   it('keeps the active pane', async () => {

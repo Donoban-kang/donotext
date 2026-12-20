@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { t } from '../app/i18n'
 import { useLayout } from '../store/layoutStore'
 import { useScan } from '../store/scan'
-import { activeEditor, doubtedLines, jumpToDoubt, pieceAt, pieceOfNode, scrollToPiece } from './scanSync'
+import { activeNav } from './scanSync'
 
 const ZOOMS = [60, 80, 100, 130, 170]
 
@@ -30,7 +30,7 @@ export function ScanPanel(): React.ReactElement | null {
   const [doubts, setDoubts] = useState(0)
   const lastDoubt = useRef(-1)
   const list = useRef<HTMLDivElement>(null)
-  const wysiwyg = view === 'wysiwyg'
+  const navigable = view === 'wysiwyg' || view === 'source'
 
   // the pieces that have a picture, in order
   const pages = scan ? scan.parts.flatMap((img, piece) => (img >= 0 ? [{ piece, img }] : [])) : []
@@ -46,21 +46,15 @@ export function ScanPanel(): React.ReactElement | null {
 
   // follow the editor: its scrolling and the cursor
   useEffect(() => {
-    if (!scan || !open || !wysiwyg) return
+    if (!scan || !open || !navigable) return
     let frame = 0
     const sync = (fromCursor: boolean): void => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        const ed = activeEditor()
-        if (!ed) return
-        setDoubts(doubtedLines(ed).length)
-        if (fromCursor) {
-          const sel = window.getSelection()
-          if (sel?.anchorNode && ed.contains(sel.anchorNode)) return showPiece(pieceOfNode(ed, sel.anchorNode))
-        }
-        const rect = ed.parentElement?.getBoundingClientRect()
-        // the reading line is a little above the middle of the editor area
-        showPiece(pieceAt(ed, (rect?.top ?? 0) + (rect?.height ?? 0) * 0.4))
+        const nav = activeNav(view)
+        if (!nav) return
+        setDoubts(nav.doubtCount())
+        showPiece((fromCursor ? nav.pieceAtCursor() : null) ?? nav.pieceAtReading())
       })
     }
     const onScroll = (): void => sync(false)
@@ -69,8 +63,8 @@ export function ScanPanel(): React.ReactElement | null {
     document.addEventListener('selectionchange', onSelect)
     sync(false)
     const timer = setInterval(() => {
-      const ed = activeEditor()
-      if (ed) setDoubts(doubtedLines(ed).length)
+      const nav = activeNav(view)
+      if (nav) setDoubts(nav.doubtCount())
     }, 1000)
     return () => {
       cancelAnimationFrame(frame)
@@ -80,20 +74,19 @@ export function ScanPanel(): React.ReactElement | null {
     }
     // showPiece reads `pages`, which only changes with `scan`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, scan, open, wysiwyg])
+  }, [docId, scan, open, view])
 
   if (!scan || !open || pages.length === 0) return null
 
   const goPage = (idx: number): void => {
     const p = pages[Math.max(0, Math.min(pages.length - 1, idx))]!
     setCurrent(pages.indexOf(p))
-    const ed = activeEditor()
-    if (ed) scrollToPiece(ed, p.piece)
+    activeNav(view)?.scrollToPiece(p.piece)
     showPiece(p.piece)
   }
   const goDoubt = (dir: 1 | -1): void => {
-    const ed = activeEditor()
-    if (ed) lastDoubt.current = jumpToDoubt(ed, dir, lastDoubt.current)
+    const nav = activeNav(view)
+    if (nav) lastDoubt.current = nav.jumpToDoubt(dir, lastDoubt.current)
   }
 
   return (
@@ -113,25 +106,24 @@ export function ScanPanel(): React.ReactElement | null {
         </button>
       </div>
       <div className="dn-scan-bar">
-        <button className="dn-btn" disabled={!wysiwyg || current <= 0} onClick={() => goPage(current - 1)} data-testid="scan-prev">
+        <button className="dn-btn" disabled={!navigable || current <= 0} onClick={() => goPage(current - 1)} data-testid="scan-prev">
           {t('scanPrevPage')}
         </button>
         <span data-testid="scan-page">{t('scanPageOf', { n: String(current + 1), total: String(pages.length) })}</span>
-        <button className="dn-btn" disabled={!wysiwyg || current >= pages.length - 1} onClick={() => goPage(current + 1)} data-testid="scan-next">
+        <button className="dn-btn" disabled={!navigable || current >= pages.length - 1} onClick={() => goPage(current + 1)} data-testid="scan-next">
           {t('scanNextPage')}
         </button>
       </div>
       <div className="dn-scan-bar">
         <span data-testid="scan-doubts">{t('scanDoubts', { n: String(doubts) })}</span>
         <span className="dn-grow" />
-        <button className="dn-btn" disabled={!wysiwyg || doubts === 0} onClick={() => goDoubt(-1)} data-testid="doubt-prev">
+        <button className="dn-btn" disabled={!navigable || doubts === 0} onClick={() => goDoubt(-1)} data-testid="doubt-prev">
           ↑
         </button>
-        <button className="dn-btn" disabled={!wysiwyg || doubts === 0} onClick={() => goDoubt(1)} data-testid="doubt-next">
+        <button className="dn-btn" disabled={!navigable || doubts === 0} onClick={() => goDoubt(1)} data-testid="doubt-next">
           ↓
         </button>
       </div>
-      {!wysiwyg && <p className="dn-scan-hint">{t('scanNeedsWysiwyg')}</p>}
       <div className="dn-scan-pages" ref={list}>
         {pages.map((p, idx) => (
           <figure key={p.img} className={'dn-scan-page' + (idx === current ? ' current' : '')} data-page={idx}>

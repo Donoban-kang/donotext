@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import type { ScanData } from '../../shared/importTypes'
 import type { SessionData } from '../../shared/session'
 import type { FsService } from './fsService'
 import type { GrantStore } from './grantStore'
@@ -50,5 +51,17 @@ export class SessionService {
 
   readBackups(): Promise<Record<string, string>> {
     return this.store.readBackups()
+  }
+
+  writeScan(docId: string, scan: ScanData): Promise<void> {
+    return this.store.writeScan(docId, scan)
+  }
+
+  clearScan(docId: string): Promise<void> {
+    return this.store.clearScan(docId)
+  }
+
+  readScans(): Promise<Record<string, ScanData>> {
+    return this.store.readScans()
   }
 }

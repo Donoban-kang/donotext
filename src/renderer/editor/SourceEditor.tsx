@@ -8,7 +8,7 @@ import { drawSelection, EditorView, keymap } from '@codemirror/view'
 import { useDocuments } from '../store/documents'
 import { useSettings } from '../store/settings'
 import { createDocBinding } from './docBinding'
-import { FORMAT_KEYS, registerEditor } from './format'
+import { FORMAT_KEYS, registerEditor, type EditorHandle } from './format'
 import { runSourceFormat } from './sourceActions'
 import './editor.css'
 
@@ -34,7 +34,12 @@ export function SourceEditor({ docId, paneId }: SourceEditorProps): React.ReactE
     const spellExt = (on: boolean) => EditorView.contentAttributes.of({ spellcheck: String(on) })
     const initial = useSettings.getState()
     let view: EditorView
-    const handle = { run: (id: Parameters<typeof runSourceFormat>[1]) => void runSourceFormat(view, id, () => docIdRef.current) }
+    const handle: EditorHandle = {
+      run: (id) => void runSourceFormat(view, id, () => docIdRef.current),
+      get view() {
+        return view
+      }
+    }
     view = new EditorView({
       parent: host.current,
       state: EditorState.create({

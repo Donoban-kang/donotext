@@ -50,8 +50,12 @@ export function shortcutLabel(shortcut: string): string {
     .join('+')
 }
 
+import type { EditorView } from '@codemirror/view'
+
 export interface EditorHandle {
   run(id: FormatId): void
+  /** The CodeMirror view of a source editor (the comparison panel navigates in it). */
+  view?: EditorView
 }
 
 const handles = new Map<string, EditorHandle>()
@@ -62,6 +66,11 @@ export function registerEditor(paneId: string, handle: EditorHandle): () => void
   return () => {
     if (handles.get(paneId) === handle) handles.delete(paneId)
   }
+}
+
+/** The editor of the active pane, if it has registered one. */
+export function activeEditorHandle(): EditorHandle | null {
+  return handles.get(useLayout.getState().activeLeafId) ?? null
 }
 
 /** Applies a format in the active pane's editor. Returns false when there is none (e.g. a comparison tab). */

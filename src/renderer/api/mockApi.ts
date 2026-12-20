@@ -1,7 +1,7 @@
 import type { UpdateResult } from '../../shared/appInfo'
 import { classifyPath } from '../../shared/fileKind'
 import type { DirEntry, DropEntry, ReadResult } from '../../shared/fsTypes'
-import { importFormatOf, type ImportOutcome, type ImportProgress } from '../../shared/importTypes'
+import { importFormatOf, type ImportOutcome, type ImportProgress, type ScanData } from '../../shared/importTypes'
 import { IMAGE_EXTENSIONS, type DonotextApi, type FileChange } from '../../shared/ipc'
 import type { SessionData } from '../../shared/session'
 import type { Encoding, Eol } from '../../shared/textFormat'
@@ -70,6 +70,7 @@ export function createMockApi(
   const saveAsQueue: Array<string | null> = []
   let session: SessionData | null = initial.session ?? null
   const backups = new Map<string, string>(Object.entries(initial.backups ?? {}))
+  const scans = new Map<string, ScanData>()
   let imageCounter = 0
   const watchCalls: string[][] = []
   const closeListeners = new Set<() => void>()
@@ -186,6 +187,15 @@ export function createMockApi(
     },
     async loadBackups() {
       return Object.fromEntries(backups)
+    },
+    async saveScan(docId, scan) {
+      scans.set(docId, scan)
+    },
+    async clearScan(docId) {
+      scans.delete(docId)
+    },
+    async loadScans() {
+      return Object.fromEntries(scans)
     },
     async exportHtml(html, suggestedName) {
       const p = `/exports/${suggestedName.replace(/\.[^.]*$/, '')}.html`
