@@ -6,6 +6,7 @@ import { allLeaves, findLeaf } from '../layout/tree'
 import type { createDocumentsStore } from '../store/documents'
 import { tabDocIds, type createLayoutStore } from '../store/layoutStore'
 import { useScan } from '../store/scan'
+import { buildDiffHtml } from '../editor/diffExport'
 import { t, type MessageKey } from './i18n'
 
 export type UnsavedChoice = 'save' | 'discard' | 'cancel'
@@ -400,6 +401,24 @@ export function createCommands(deps: CommandDeps) {
     }
   }
 
+  /** Exports the differences between two open documents as an HTML or PDF report. Resolves to the file path, or null. */
+  async function exportComparison(leftId: string, rightId: string, kind: 'html' | 'pdf'): Promise<string | null> {
+    flush()
+    const left = docs().docs[leftId]
+    const right = docs().docs[rightId]
+    if (!left || !right) return null
+    const name = `${left.name.replace(/\.[^.]*$/, '')} ↔ ${right.name.replace(/\.[^.]*$/, '')}.diff`
+    const html = buildDiffHtml(left.text, right.text, left.name, right.name)
+    try {
+      const out = kind === 'html' ? await api.exportHtml(html, name, null) : await api.exportPdf(html, name, null)
+      if (out) notify({ kind: 'info', message: t('exported', { path: out }) })
+      return out
+    } catch (e) {
+      notify({ kind: 'error', message: t('exportFailed', { reason: reason(e) }) })
+      return null
+    }
+  }
+
   /** Opens the system print dialog for the active document. Resolves to true when it was sent to a printer. */
   async function printActive(): Promise<boolean> {
     flush()
@@ -497,7 +516,7 @@ export function createCommands(deps: CommandDeps) {
     lay().setTabView(a.leafId, a.index, a.tab.view === 'wysiwyg' ? 'source' : 'wysiwyg')
   }
 
-  return { openFile, openPath, exportActive, printActive, confirmQuit, reloadFromDisk, keepLocal, splitActive, closePane, compareDocs, focusPane, toggleScrollLink, newUntitled, saveActive, saveAsActive, closeTab, closeActiveTab, toggleView, saveDoc, replaceOriginal, replaceAndClose, openDropped, importDocument }
+  return { openFile, openPath, exportActive, exportComparison, printActive, confirmQuit, reloadFromDisk, keepLocal, splitActive, closePane, compareDocs, focusPane, toggleScrollLink, newUntitled, saveActive, saveAsActive, closeTab, closeActiveTab, toggleView, saveDoc, replaceOriginal, replaceAndClose, openDropped, importDocument }
 }
 
 export type Commands = ReturnType<typeof createCommands>
