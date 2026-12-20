@@ -6,6 +6,7 @@ import { search, searchKeymap } from '@codemirror/search'
 import { EditorState, type Extension } from '@codemirror/state'
 import { MergeView } from '@codemirror/merge'
 import { drawSelection, EditorView, keymap } from '@codemirror/view'
+import { getCommands } from '../app/appCommands'
 import { t } from '../app/i18n'
 import { useDocuments } from '../store/documents'
 import { createDocBinding } from './docBinding'
@@ -122,6 +123,12 @@ export function CompareView({ leftDocId, rightDocId, paneId }: CompareViewProps)
           {t('nextDiff')}
         </button>
         <span data-testid="diff-count">{label}</span>
+        <button title={t('diffExportTitle')} data-testid="diff-export-html" onClick={() => void getCommands().exportComparison(leftDocId, rightDocId, 'html')}>
+          {t('diffExportHtml')}
+        </button>
+        <button title={t('diffExportTitle')} data-testid="diff-export-pdf" onClick={() => void getCommands().exportComparison(leftDocId, rightDocId, 'pdf')}>
+          {t('diffExportPdf')}
+        </button>
         <label>
           {t('mergeDirection')}{' '}
           <select value={direction} onChange={(e) => setDirection(e.target.value as MergeDirection)} aria-label={t('mergeDirection')}>

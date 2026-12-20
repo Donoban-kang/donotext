@@ -103,3 +103,14 @@ test('closing the compare tab keeps the documents open in their own tabs', async
   await expect(page.getByTestId('tab')).toHaveCount(2)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
+
+test('exports the comparison as an HTML report and as a PDF', async ({ page }) => {
+  await startCompare(page, { '/w/a.md': A, '/w/b.md': B })
+  await page.getByTestId('diff-export-html').click()
+  await expect(page.getByTestId('toast')).toContainText('/exports/a ↔ b.html')
+  const html = await page.evaluate(() => window.__mock!.files.get('/exports/a ↔ b.html')?.text)
+  expect(html).toContain('추가 2줄 · 삭제 1줄')
+  expect(html).toContain('둘째 줄 수정')
+  await page.getByTestId('diff-export-pdf').click()
+  await expect(page.getByTestId('toast').last()).toContainText('/exports/a ↔ b.pdf')
+})
