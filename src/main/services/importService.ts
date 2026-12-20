@@ -53,7 +53,8 @@ export class ImportService {
         baseName: basename(path, extname(path)),
         markdown: result.markdown,
         warnings: result.warnings,
-        stats: result.stats
+        stats: result.stats,
+        ...(result.scan ? { scan: result.scan } : {})
       }
     } catch (e) {
       if (e instanceof ImportTimeoutError) return { ok: false, code: 'timeout', name }

@@ -10,6 +10,7 @@ import { decodeAllToGray, ImageDecodeError } from './decodeImage'
 import { createOcrEngine, mergeHighlights, ocrPageToLayout, recognizeUpright, type OcrEngine, type OcrPaths } from './ocr'
 import { rotate, type Gray } from './pageBitmap'
 import { encodeGrayPng } from './pngEncode'
+import { ScanCollector } from './scanImages'
 import { PdfEncryptedError, PdfSession } from './pdfExtract'
 import { layoutPdf, type PdfPageInput } from './pdfLayout'
 import { convertHwpx, HwpxEncryptedError } from './hwpxConvert'
@@ -66,6 +67,8 @@ async function convertPdf(job: ImportJob, onProgress?: ProgressFn): Promise<Conv
 
     // 1. read the scanned pages (only when the engine is available)
     const read = new Map<number, PdfPageInput>()
+    const scan = new ScanCollector()
+    const shown = new Map<number, number>()
     let uncertain = 0
     let failed = 0
     let limited = 0
@@ -82,6 +85,7 @@ async function convertPdf(job: ImportJob, onProgress?: ProgressFn): Promise<Conv
           if (gray) {
             const result = await readGray(engine, gray)
             const laid = ocrPageToLayout(result)
+            shown.set(i, scan.keep(gray))
             read.set(i, laid.input)
             uncertain += laid.uncertain
           } else failed++
@@ -106,7 +110,10 @@ async function convertPdf(job: ImportJob, onProgress?: ProgressFn): Promise<Conv
         for (const group of groups) {
           const run = layoutPdf(group)
           const text = kind === 'ocr' ? mergeHighlights(run.markdown) : run.markdown
-          if (text.trim()) parts.push(text.trimEnd())
+          if (text.trim()) {
+            parts.push(text.trimEnd())
+            scan.part(kind === 'ocr' ? (shown.get(i + groups.indexOf(group)) ?? -1) : -1)
+          }
           removedLines += run.stats.removedLines ?? 0
           for (const w of run.warnings) {
             if (w.code === 'garbled') garbled = w
@@ -132,7 +139,8 @@ async function convertPdf(job: ImportJob, onProgress?: ProgressFn): Promise<Conv
     const skippedImages = imageCount - read.size - (job.ocr ? 0 : scanned.filter(Boolean).length)
     if (skippedImages > 0) warnings.push({ code: 'imagesSkipped', count: skippedImages })
 
-    return { markdown, warnings, stats: { ...markdownStats(markdown), pages: totalPages, removedLines } }
+    const scanData = read.size > 0 && markdown.trim() ? scan.result() : undefined
+    return { markdown, warnings, stats: { ...markdownStats(markdown), pages: totalPages, removedLines }, ...(scanData ? { scan: scanData } : {}) }
   } finally {
     await session.close()
   }
@@ -149,6 +157,7 @@ async function convertImage(job: ImportJob, onProgress?: ProgressFn): Promise<Co
     let uncertain = 0
     let read = 0
     let removedLines = 0
+    const scan = new ScanCollector()
     for (const [k, gray] of pages.entries()) {
       const laid = ocrPageToLayout(await readGray(engine, gray))
       if (laid.input.items.length > 0) {
@@ -156,6 +165,7 @@ async function convertImage(job: ImportJob, onProgress?: ProgressFn): Promise<Co
         const text = mergeHighlights(laidOut.markdown)
         if (text.trim()) {
           parts.push(text.trimEnd())
+          scan.part(scan.keep(gray))
           read++
           uncertain += laid.uncertain
           removedLines += laidOut.stats.removedLines ?? 0
@@ -171,7 +181,8 @@ async function convertImage(job: ImportJob, onProgress?: ProgressFn): Promise<Co
       if (uncertain > 0) warnings.push({ code: 'ocrUncertain', count: uncertain })
     } else warnings.push({ code: 'noText' })
     if (total > pages.length) warnings.push({ code: 'pagesTruncated', count: total - pages.length })
-    return { markdown, warnings, stats: { ...markdownStats(markdown), removedLines } }
+    const scanData = markdown.trim() ? scan.result() : undefined
+    return { markdown, warnings, stats: { ...markdownStats(markdown), removedLines }, ...(scanData ? { scan: scanData } : {}) }
   } finally {
     await engine.close()
   }

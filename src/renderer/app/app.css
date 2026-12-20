@@ -246,3 +246,13 @@ body {
 .dn-tree-hidden-toggle[aria-pressed="true"] { color: var(--dn-accent); }
 .dn-set-small { height: 28px; padding: 0 12px; border: 1px solid var(--dn-line); border-radius: 8px; background: var(--dn-surface); color: var(--dn-text); font: inherit; font-size: 13px; cursor: pointer; }
 .dn-set-small:disabled { opacity: .4; cursor: default; }
+
+/* comparison panel for documents read by OCR */
+.dn-scan { width: 38%; min-width: 280px; max-width: 640px; display: flex; flex-direction: column; min-height: 0; background: var(--dn-panel, var(--dn-canvas)); border: 1px solid var(--dn-line); border-radius: 12px; overflow: hidden; }
+.dn-scan-head, .dn-scan-bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--dn-line); }
+.dn-scan-zoom { min-width: 3.2em; text-align: center; color: var(--dn-sub); font-size: 12px; }
+.dn-scan-hint { margin: 0; padding: 6px 10px; font-size: 12px; color: var(--dn-sub); }
+.dn-scan-pages { flex: 1; min-height: 0; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.dn-scan-page { margin: 0; border: 2px solid transparent; border-radius: 6px; flex: none; }
+.dn-scan-page.current { border-color: var(--dn-accent); }
+.dn-scan-page img { display: block; height: auto; }

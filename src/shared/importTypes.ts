@@ -66,6 +66,16 @@ export interface ImportStats {
   removedLines?: number
 }
 
+/**
+ * The pages of a scan, kept so the user can compare the text with the paper. `images` are small JPEG pictures
+ * (data URLs); `parts[k]` is the picture of the k-th piece of the Markdown (pieces are separated by a `---` line),
+ * or -1 when that piece did not come from a picture.
+ */
+export interface ScanData {
+  images: string[]
+  parts: number[]
+}
+
 export interface ImportResult {
   ok: true
   format: ImportFormat
@@ -74,6 +84,8 @@ export interface ImportResult {
   markdown: string
   warnings: ImportWarning[]
   stats: ImportStats
+  /** Present when pages were read by OCR. */
+  scan?: ScanData
 }
 
 export type ImportErrorCode =
