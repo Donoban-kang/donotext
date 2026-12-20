@@ -102,3 +102,27 @@ describe('buildExportHtml', () => {
     expect(html).toContain('src="https://example.com/c.png"')
   })
 })
+
+describe('mermaid diagrams in exports', () => {
+  const md = '```mermaid\nflowchart TD\n  A --> B\n```\n'
+
+  it('keeps the code when no picture was drawn', () => {
+    const html = buildExportHtml(md, 't')
+    expect(html).toContain('language-mermaid')
+    expect(html).not.toContain('<img')
+  })
+
+  it('swaps the code for the drawn picture, as a data URL only', () => {
+    const src = 'flowchart TD\n  A --> B'
+    const diagrams = new Map([[src, { ok: true as const, src: 'data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C%2Fsvg%3E', width: 120, height: 80 }]])
+    const html = buildExportHtml(md, 't', diagrams)
+    expect(html).toContain('<img src="data:image/svg+xml')
+    expect(html).not.toContain('language-mermaid')
+  })
+
+  it('does not let a picture with another address through', () => {
+    const src = 'flowchart TD\n  A --> B'
+    const diagrams = new Map([[src, { ok: true as const, src: 'javascript:alert(1)', width: 1, height: 1 }]])
+    expect(buildExportHtml(md, 't', diagrams)).not.toContain('javascript:')
+  })
+})

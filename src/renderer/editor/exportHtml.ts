@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify'
 import { markdownToHtml } from './markdown/codec'
 import { renderLatex } from './markdown/math'
+import { renderMermaid, type MermaidResult } from './markdown/mermaidRender'
 
 const escapeText = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -34,8 +35,24 @@ purify.addHook('afterSanitizeAttributes', (node) => {
 
 const BASE_CONFIG = { USE_PROFILES: { html: true, mathMl: true }, FORBID_TAGS: ['style', 'form', 'iframe', 'object', 'embed'] }
 
+/** The diagram texts of a document's ```mermaid blocks, as the export reads them. */
+function mermaidSourcesOf(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  return Array.from(doc.querySelectorAll('pre > code.language-mermaid')).map((c) => c.textContent ?? '')
+}
+
+/** Draws the document's mermaid diagrams ahead of an export (drawing is asynchronous, building the page is not). */
+export async function prepareDiagrams(markdown: string): Promise<Map<string, MermaidResult>> {
+  const out = new Map<string, MermaidResult>()
+  if (!/```\s*mermaid|~~~\s*mermaid/i.test(markdown)) return out
+  for (const source of mermaidSourcesOf(markdownToHtml(markdown))) {
+    if (source.trim() && !out.has(source)) out.set(source, await renderMermaid(source))
+  }
+  return out
+}
+
 /** Complete, sanitized, script-free HTML document for a markdown source. */
-export function buildExportHtml(markdown: string, title: string): string {
+export function buildExportHtml(markdown: string, title: string, diagrams?: Map<string, MermaidResult>): string {
   // Pass 1: sanitize what the markdown produced (this removes anything hostile in raw HTML).
   const first = purify.sanitize(markdownToHtml(markdown), { ...BASE_CONFIG, ADD_ATTR: ['data-latex', 'data-math-inline', 'data-math-block'] })
   const doc = new DOMParser().parseFromString(`<body>${first}</body>`, 'text/html')
@@ -43,6 +60,22 @@ export function buildExportHtml(markdown: string, title: string): string {
   // Raw HTML kept inert in the editor is rendered in the export, after sanitizing it on its own.
   for (const el of Array.from(doc.querySelectorAll('pre[data-raw-html],code[data-raw-html]'))) {
     el.outerHTML = purify.sanitize(el.textContent ?? '', BASE_CONFIG)
+  }
+
+  // Diagrams drawn ahead become pictures; a diagram that could not be drawn stays as its code.
+  for (const code of Array.from(doc.querySelectorAll('pre > code.language-mermaid'))) {
+    const drawn = diagrams?.get(code.textContent ?? '')
+    if (!drawn?.ok) continue
+    const img = doc.createElement('img')
+    img.setAttribute('src', drawn.src)
+    img.setAttribute('width', String(drawn.width))
+    img.setAttribute('height', String(drawn.height))
+    img.setAttribute('alt', 'Mermaid')
+    img.setAttribute('style', 'max-width:100%;height:auto')
+    const wrap = doc.createElement('p')
+    wrap.setAttribute('style', 'text-align:center')
+    wrap.appendChild(img)
+    code.parentElement!.replaceWith(wrap)
   }
 
   // Formulas become MathML, which needs neither fonts nor scripts.
