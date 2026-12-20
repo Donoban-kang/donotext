@@ -1,6 +1,6 @@
 // Types shared by the document -> Markdown import (main process converters and the renderer UI).
 
-export type ImportFormat = 'pdf' | 'docx' | 'html' | 'xlsx' | 'pptx' | 'hwpx' | 'image'
+export type ImportFormat = 'pdf' | 'docx' | 'html' | 'xlsx' | 'pptx' | 'hwpx' | 'hwp' | 'image'
 
 /** Limits applied to every conversion (guards against huge or hostile files). */
 export const IMPORT_MAX_BYTES = 100 * 1024 * 1024
@@ -115,6 +115,7 @@ const EXT_TO_FORMAT: Record<string, ImportFormat> = {
   xlsx: 'xlsx',
   pptx: 'pptx',
   hwpx: 'hwpx',
+  hwp: 'hwp',
   png: 'image',
   jpg: 'image',
   jpeg: 'image',

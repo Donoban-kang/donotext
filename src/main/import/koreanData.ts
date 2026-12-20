@@ -27,3 +27,6 @@ export const OUTLINE_STYLE = '개요'
 
 /** Default Korean font of Word documents ("Malgun Gothic"): written into exported .docx files. */
 export const WORD_KOREAN_FONT = '맑은 고딕'
+
+/** Letters official documents use as typed bullets ("o 내용", "ㅇ 내용"), and what may follow them. */
+export const LETTER_BULLET_RE = /^[oㅇ]\s+(?=[\p{Script=Hangul}\d“‘(「])/u
