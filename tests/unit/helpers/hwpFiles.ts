@@ -82,6 +82,13 @@ export function para(text: string, o: ParaOpts = {}): Buffer {
       b.writeUInt16LE(11, 14)
       units.push(b)
       placeholders++
+    } else if (ch === '\u0003' || ch === '\u0004') {
+      // \u0003 starts a field (extended control, bound to a control), \u0004 ends it (inline)
+      const code = ch === '\u0003' ? 3 : 4
+      const b = Buffer.alloc(16)
+      b.writeUInt16LE(code, 0)
+      b.writeUInt16LE(code, 14)
+      units.push(b)
     } else if (ch === '\t') {
       const b = Buffer.alloc(16)
       b.writeUInt16LE(9, 0)
@@ -107,7 +114,7 @@ export function para(text: string, o: ParaOpts = {}): Buffer {
 }
 
 /** A table: cells given as rows of text; every cell holds one paragraph. */
-export function tableCtrl(rows: string[][], level = 1): Buffer {
+export function tableCtrl(rows: Array<Array<string | [string, ParaOpts]>>, level = 1): Buffer {
   const parts: Buffer[] = [rec(TAG.table, level + 1, Buffer.concat([u32(0), u16(rows.length), u16(rows[0]!.length), Buffer.alloc(20)]))]
   rows.forEach((row, r) =>
     row.forEach((text, c) => {
@@ -117,10 +124,20 @@ export function tableCtrl(rows: string[][], level = 1): Buffer {
       list.writeUInt16LE(r, 10)
       list.writeUInt16LE(1, 12)
       list.writeUInt16LE(1, 14)
-      parts.push(rec(TAG.list, level + 1, list), para(text, { level: level + 1 }))
+      const [t, o] = typeof text === 'string' ? [text, {}] : text
+      parts.push(rec(TAG.list, level + 1, list), para(t, { ...o, level: level + 1 }))
     })
   )
   return ctrlHeader('tbl ', level, parts)
+}
+
+/** A hyperlink field control; `command` is the field command text as stored ("address;1;0;0;"). */
+export function hyperlinkCtrl(command: string, level = 1): Buffer {
+  const text = Buffer.from(command, 'utf16le')
+  const len = Buffer.alloc(2)
+  len.writeUInt16LE(command.length, 0)
+  const data = Buffer.concat([Buffer.from('klh%', 'latin1'), Buffer.alloc(5), len, text])
+  return rec(TAG.ctrl, level, data)
 }
 
 export function footnoteCtrl(text: string, level = 1): Buffer {

@@ -5,7 +5,7 @@
 import { inflateRawSync } from 'node:zlib'
 import * as CFB from 'cfb'
 import type { ImportWarning } from '../../shared/importTypes'
-import { classifyParagraph, Numbering, plainOf, render, tidy, type Block, type LevelDef, type ParaInfo, type Seg } from './hwpBlocks'
+import { classifyParagraph, inlineMarkdown, Numbering, plainOf, render, tidy, type Block, type LevelDef, type ParaInfo, type Seg } from './hwpBlocks'
 import { markdownStats } from './markdownStats'
 import type { Converted } from './types'
 
@@ -147,6 +147,8 @@ interface Ctx {
   depth: number
   /** Keep the paragraph's plain text (for table cells and notes), not its Markdown. */
   plain?: boolean
+  /** Table cell: Markdown text (bold, links, note marks) kept inside the cell. */
+  cell?: boolean
 }
 
 const ctrlIdOf = (r: Rec): string => (r.data.length >= 4 ? [r.data[3], r.data[2], r.data[1], r.data[0]].map((c) => String.fromCharCode(c!)).join('') : '')
@@ -179,7 +181,7 @@ function handleParagraph(rec: Rec, out: Block[], ctx: Ctx): void {
     segs = []
     if (plainOf(clean).trim() === '') return
     if (ctx.plain) {
-      out.push({ kind: 'paragraph', md: plainOf(clean).trim() })
+      out.push({ kind: 'paragraph', md: (ctx.cell ? inlineMarkdown(clean) : plainOf(clean)).trim() })
       return
     }
     const block = classifyParagraph(clean, info, styleName, label)
@@ -195,12 +197,13 @@ function handleParagraph(rec: Rec, out: Block[], ctx: Ctx): void {
     }
     return id >= 0 && ctx.doc.bold.has(id)
   }
+  let href: string | undefined // while inside a hyperlink field
   const addText = (text: string, pos: number): void => {
     if (!text) return
     const b = bold(pos)
     const last = segs[segs.length - 1]
-    if (last && !last.raw && !last.code && !!last.bold === b) last.text += text
-    else segs.push({ text, bold: b })
+    if (last && !last.raw && !last.code && !!last.bold === b && last.href === href) last.text += text
+    else segs.push(href ? { text, bold: b, href } : { text, bold: b })
   }
 
   if (textRec) {
@@ -229,11 +232,16 @@ function handleParagraph(rec: Rec, out: Block[], ctx: Ctx): void {
         endRun()
         const ctrl = ctrls[ctrlIndex++]
         o += 16
-        if (ctrl) handleControl(ctrl, segs, flush, out, ctx)
+        if (ctrl && code === 3 && ctrlIdOf(ctrl) === '%hlk') href = hyperlinkOf(ctrl)
+        else if (ctrl) handleControl(ctrl, segs, flush, out, ctx)
         continue
       }
       if (code === 9 || (code >= 4 && code <= 8) || code === 19 || code === 20) {
         // inline controls (tab and field marks): 16 bytes
+        if (code === 4) {
+          endRun() // the end of a field
+          href = undefined
+        }
         if (code === 9) run += ' '
         o += 16
         continue
@@ -272,9 +280,26 @@ function countPictures(rec: Rec): number {
   return n
 }
 
-function plainOfList(paras: Rec[], ctx: Ctx): string {
+/**
+ * The address of a hyperlink field. The field command is "address;1;0;0;" with ":" and ";" escaped by a backslash;
+ * only web and mail addresses are kept. (From the format description; the sample files have no links.)
+ */
+function hyperlinkOf(ctrl: Rec): string | undefined {
+  const d = ctrl.data
+  if (d.length < 11) return undefined
+  const n = d.readUInt16LE(9)
+  if (n === 0 || 11 + n * 2 > d.length) return undefined
+  const cmd = d.subarray(11, 11 + n * 2).toString('utf16le')
+  const m = /^((?:\\.|[^;])*)/.exec(cmd)
+  const url = (m?.[1] ?? '').replace(/\\(.)/g, '$1').trim()
+  return /^(https?:\/\/|mailto:)[^\s<>()]+$/i.test(url) ? url : undefined
+}
+
+/** The text of a list's paragraphs on one line: plain, or (cell) Markdown that shares the document's notes. */
+function plainOfList(paras: Rec[], ctx: Ctx, cell = false): string {
   const blocks: Block[] = []
-  for (const p of paras) handleParagraph(p, blocks, { ...ctx, images: 0, notes: [], depth: ctx.depth + 1, plain: true })
+  const inner: Ctx = { ...ctx, images: 0, notes: cell ? ctx.notes : [], depth: ctx.depth + 1, plain: true, cell }
+  for (const p of paras) handleParagraph(p, blocks, inner)
   return blocks
     .map((b) => (b.kind === 'heading' ? b.text : b.kind === 'table' ? b.rows.flat().join(' ') : b.kind === 'paragraph' ? b.md : b.md))
     .join(' ')
@@ -293,7 +318,7 @@ function tableBlock(ctrl: Rec, out: Block[], ctx: Ctx): void {
     const col = Math.min(d.readUInt16LE(8), MAX_TABLE_COLS)
     const row = Math.min(d.readUInt16LE(10), MAX_TABLE_ROWS)
     ctx.images += g.paras.reduce((n, p) => n + countPictures(p), 0)
-    ;(grid[row] ??= [])[col] = plainOfList(g.paras, ctx)
+    ;(grid[row] ??= [])[col] = plainOfList(g.paras, ctx, true)
   }
   if (cells === 0) return
   if (cells === 1 && lone) {
@@ -306,7 +331,7 @@ function tableBlock(ctrl: Rec, out: Block[], ctx: Ctx): void {
   const filled = rows.filter((r) => r.some((c) => c !== ''))
   const used = Array.from({ length: cols }, (_, c) => filled.some((r) => r[c] !== ''))
   const trimmed = filled.map((r) => r.filter((_, c) => used[c]))
-  if (trimmed.length && trimmed[0]!.length) out.push({ kind: 'table', rows: trimmed })
+  if (trimmed.length && trimmed[0]!.length) out.push({ kind: 'table', rows: trimmed, raw: true })
 }
 
 function handleControl(ctrl: Rec, segs: Seg[], flush: () => void, out: Block[], ctx: Ctx): void {
@@ -327,7 +352,7 @@ function handleControl(ctrl: Rec, segs: Seg[], flush: () => void, out: Block[], 
       return
     case 'fn  ':
     case 'en  ': {
-      if (ctx.plain) return // notes inside table cells and other notes are left out
+      if (ctx.plain && !ctx.cell) return // notes inside notes are left out
       const text = listGroups(ctrl.kids)
         .map((g) => plainOfList(g.paras, ctx))
         .join(' ')
