@@ -18,6 +18,30 @@ describe('a file from a real writer', () => {
   })
 })
 
+describe('automatic numbering', () => {
+  const numberings = [{ id: 1, levels: [['DIGIT', '^1.'], ['HANGUL_SYLLABLE', '^2.'], ['DIGIT', '^3)']] as Array<[string, string]> }]
+
+  it('writes the numbers of outline headings (from the section\'s outline numbering) and starts lower levels over', async () => {
+    const out = await md({
+      numberings,
+      outlineId: 1,
+      styles: [{ id: 2, name: '개요 1', paraPr: 2 }],
+      paraShapes: [{ id: 2, heading: 'OUTLINE', level: 0 }, { id: 3, heading: 'OUTLINE', level: 1 }],
+      sections: [para('추진 배경', { paraPr: 2 }) + para('필요성', { paraPr: 3 }) + para('목적', { paraPr: 3 }) + para('추진 일정', { paraPr: 2 }) + para('방법', { paraPr: 3 })]
+    })
+    expect(out).toBe('# 1. 추진 배경\n\n## 가. 필요성\n\n## 나. 목적\n\n# 2. 추진 일정\n\n## 가. 방법\n')
+  })
+
+  it('keeps "1." numbers as a numbered list and other labels as text', async () => {
+    const out = await md({
+      numberings,
+      paraShapes: [{ id: 2, heading: 'NUMBER', level: 0, numId: 1 }, { id: 3, heading: 'NUMBER', level: 2, numId: 1, left: 100 }],
+      sections: [para('하나', { paraPr: 2 }) + para('둘', { paraPr: 2 }) + para('안쪽', { paraPr: 3 })]
+    })
+    expect(out).toMatch(/^1\. 하나\n2\. 둘\n\s+- 1\) 안쪽\n$/)
+  })
+})
+
 describe('paragraphs and headings', () => {
   it('turns 개요 styles and outline shapes into headings, and long outline text into list items', async () => {
     const long = '가'.repeat(100)

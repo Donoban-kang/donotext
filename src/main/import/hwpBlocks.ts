@@ -1,7 +1,7 @@
 // Shared by the HWPX and the old binary HWP converters: text pieces -> headings, lists, paragraphs and tables, and
 // the Markdown they are written as.
 
-import { BULLET_CHARS, HEADING_STYLE, LETTER_BULLET_RE, OUTLINE_STYLE, TITLE_STYLE } from './koreanData'
+import { BULLET_CHARS, HANGUL_JAMO_LABELS, HANGUL_SYLLABLE_LABELS, HEADING_STYLE, LETTER_BULLET_RE, OUTLINE_STYLE, TITLE_STYLE } from './koreanData'
 import { escapeInline, escapeLineStart } from './markdownEscape'
 
 /** A paragraph in an outline style longer than this is body text, not a heading. */
@@ -18,6 +18,8 @@ export interface ParaInfo {
   level: number
   /** Left margin in HWP units (1/7200 inch): how far the paragraph is indented. */
   left: number
+  /** The automatic numbering (list of formats) the paragraph shape points to; 0 or missing: none. */
+  numId?: number
 }
 
 
@@ -95,7 +97,7 @@ export function styleLevel(name: string): number | null {
 }
 
 /** Decides what a paragraph is: heading, list item (by its automatic numbering or a typed marker) or plain text. */
-export function classifyParagraph(segs: Seg[], info: ParaInfo, styleName: string): Block | null {
+export function classifyParagraph(segs: Seg[], info: ParaInfo, styleName: string, label: string | null = null): Block | null {
   const clean = tidy(segs)
   const plain = plainOf(clean)
   if (plain.trim() === '') return null
@@ -105,13 +107,20 @@ export function classifyParagraph(segs: Seg[], info: ParaInfo, styleName: string
   const outline = info.heading === 'OUTLINE'
   const headingLevel = byStyle ?? (outline ? info.level + 1 : null)
   if (headingLevel !== null && plain.length <= MAX_HEADING_CHARS) {
-    return { kind: 'heading', level: Math.min(headingLevel, 6), text: escapeInline(plain) }
+    return { kind: 'heading', level: Math.min(headingLevel, 6), text: escapeInline(label ? `${label} ${plain}` : plain) }
   }
+  // the automatic number of the paragraph ("가.", "1)", "(1)") is written into the text
+  const labeled = label ? `${escapeInline(label)} ${inlineMarkdown(clean)}` : inlineMarkdown(clean)
   if (outline && headingLevel !== null) {
-    return { kind: 'item', key: info.left, level: info.level, ordered: null, md: inlineMarkdown(clean) }
+    return { kind: 'item', key: info.left, level: info.level, ordered: null, md: labeled }
   }
   if (info.heading === 'BULLET') return { kind: 'item', key: info.left, level: info.level, ordered: null, md: inlineMarkdown(clean) }
-  if (info.heading === 'NUMBER') return { kind: 'item', key: info.left, level: info.level, ordered: 0, md: inlineMarkdown(clean) }
+  if (info.heading === 'NUMBER') {
+    // "1." style numbers stay a Markdown numbered list, with the real number; other styles keep their label as text
+    const plainNumber = label ? /^(\d{1,2})\.$/.exec(label) : null
+    if (plainNumber) return { kind: 'item', key: info.left, level: info.level, ordered: Number(plainNumber[1]), md: inlineMarkdown(clean) }
+    return { kind: 'item', key: info.left, level: info.level, ordered: label ? null : 0, md: labeled }
+  }
 
   // markers typed into the text
   const num = ORDERED_RE.exec(plain)
@@ -200,3 +209,73 @@ export function render(blocks: Block[], notes: string[]): string {
   return out.join('\n').replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n').trimEnd()
 }
 
+
+/** One level of an automatic numbering: how numbers look ("DIGIT"...), the text around them ("^1.") and the first number. */
+export interface LevelDef {
+  format: string
+  text: string
+  start: number
+}
+
+const ROMAN: Array<[number, string]> = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]
+
+function latin(n: number, base: number): string {
+  let out = ''
+  for (let k = n; k > 0; k = Math.floor((k - 1) / 26)) out = String.fromCharCode(base + ((k - 1) % 26)) + out
+  return out
+}
+
+/** A number written in one of the numbering formats of HWP/HWPX ("DIGIT", "HANGUL_SYLLABLE"...). */
+export function formatNumber(format: string, n: number): string {
+  if (n < 1) return String(n)
+  switch (format) {
+    case 'CIRCLED_DIGIT':
+      return n <= 20 ? String.fromCharCode(0x2460 + n - 1) : String(n)
+    case 'ROMAN_CAPITAL':
+    case 'ROMAN_SMALL': {
+      let rest = n
+      let out = ''
+      if (n >= 4000) return String(n)
+      for (const [v, s] of ROMAN) while (rest >= v) ((out += s), (rest -= v))
+      return format === 'ROMAN_SMALL' ? out.toLowerCase() : out
+    }
+    case 'LATIN_CAPITAL':
+      return latin(n, 65)
+    case 'LATIN_SMALL':
+      return latin(n, 97)
+    case 'HANGUL_SYLLABLE':
+      return HANGUL_SYLLABLE_LABELS[(n - 1) % HANGUL_SYLLABLE_LABELS.length]!
+    case 'HANGUL_JAMO':
+      return HANGUL_JAMO_LABELS[(n - 1) % HANGUL_JAMO_LABELS.length]!
+    case 'CIRCLED_HANGUL_SYLLABLE':
+      return n <= 14 ? String.fromCodePoint(0x326e + n - 1) : String(n)
+    case 'CIRCLED_HANGUL_JAMO':
+      return n <= 14 ? String.fromCodePoint(0x3260 + n - 1) : String(n)
+    default:
+      return String(n)
+  }
+}
+
+/** Counts automatic numbers the way the word processor does, so "가." and "1)" can be written into the text. */
+export class Numbering {
+  private readonly counters = new Map<number, Array<number | undefined>>()
+
+  constructor(private readonly defs: Map<number, LevelDef[]>) {}
+
+  /** The label of the next paragraph numbered by `id` at `level` (0-based), or null when there is no such numbering. */
+  next(id: number, level: number): string | null {
+    const levels = this.defs.get(id)
+    if (!levels || levels.length === 0) return null
+    const lv = Math.max(0, Math.min(level, levels.length - 1))
+    let cur = this.counters.get(id)
+    if (!cur) this.counters.set(id, (cur = []))
+    cur[lv] = (cur[lv] ?? levels[lv]!.start - 1) + 1
+    cur.length = lv + 1 // deeper levels start over
+    const def = levels[lv]!
+    return def.text.replace(/\^([1-7])/g, (_, d: string) => {
+      const k = Number(d) - 1
+      const own = levels[k]
+      return own ? formatNumber(own.format, cur[k] ?? own.start) : ''
+    })
+  }
+}

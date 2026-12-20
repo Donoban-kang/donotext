@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { runConversion } from '../../src/main/import/convert'
 import { convertHwp, HwpEncryptedError, HwpFormatError } from '../../src/main/import/hwpConvert'
 import { importFormatOf } from '../../src/shared/importTypes'
-import { charShapeRec, equationCtrl, footnoteCtrl, makeHwp, para, paraShapeRec, styleRec, tableCtrl } from './helpers/hwpFiles'
+import { charShapeRec, equationCtrl, footnoteCtrl, makeHwp, numberingRec, para, paraShapeRec, styleRec, tableCtrl } from './helpers/hwpFiles'
 
 const md = async (...a: Parameters<typeof makeHwp>): Promise<string> => (await convertHwp(makeHwp(...a))).markdown
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(__dirname, '../fixtures/import', name)))
@@ -61,6 +61,36 @@ describe('paragraphs, headings and lists', () => {
       sections: [[para('앞 굵게 뒤', { runs: [[0, 0], [2, 1], [4, 0]] }), para('가\ue0a0나')]]
     })
     expect(out).toBe('앞 **굵게** 뒤\n\n가나\n')
+  })
+})
+
+describe('automatic numbering', () => {
+  const numbering = numberingRec([[0, '^1.'], [8, '^2.'], [0, '^3)'], [1, '^4']])
+
+  it('writes the numbers of outline headings into the text, and starts lower levels over', async () => {
+    const out = await md({
+      docInfo: [numbering, paraShapeRec(0), paraShapeRec(1, 0, 0, 1), paraShapeRec(1, 1, 0, 1), styleRec('바탕글', 0)],
+      sections: [[para('추진 배경', { shape: 1 }), para('필요성', { shape: 2 }), para('목적', { shape: 2 }), para('추진 일정', { shape: 1 }), para('방법', { shape: 2 })]]
+    })
+    expect(out).toBe('# 1. 추진 배경\n\n## 가. 필요성\n\n## 나. 목적\n\n# 2. 추진 일정\n\n## 가. 방법\n')
+  })
+
+  it('keeps "1." numbers as a numbered list with the real numbers, and other labels as text', async () => {
+    const shapes = [numbering, paraShapeRec(0), paraShapeRec(2, 0, 0, 1), paraShapeRec(2, 2, 100, 1), paraShapeRec(2, 3, 200, 1)]
+    const out = await md({ docInfo: shapes, sections: [[para('하나', { shape: 1 }), para('둘', { shape: 1 }), para('끼어든 글'), para('셋', { shape: 1 })]] })
+    expect(out).toBe('1. 하나\n2. 둘\n\n끼어든 글\n\n3. 셋\n')
+    const labels = await md({ docInfo: shapes, sections: [[para('상위', { shape: 1 }), para('중간', { shape: 2 }), para('하위', { shape: 3 })]] })
+    expect(labels).toMatch(/1\. 상위\n\s+- 1\) 중간\n\s+- ① 하위/)
+  })
+
+  it('counts empty numbered paragraphs too, and ignores a paragraph shape without numbering', async () => {
+    const out = await md({
+      docInfo: [numbering, paraShapeRec(1, 0, 0, 1), paraShapeRec(1, 0, 0, 0), styleRec('바탕글', 0)],
+      sections: [[para('첫째', { shape: 0 }), para('', { shape: 0 }), para('셋째', { shape: 0 }), para('번호 없음', { shape: 1 })]]
+    })
+    expect(out).toContain('# 1. 첫째')
+    expect(out).toContain('# 3. 셋째')
+    expect(out).toContain('# 번호 없음')
   })
 })
 

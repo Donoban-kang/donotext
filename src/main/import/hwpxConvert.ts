@@ -1,7 +1,7 @@
 // Hancom Office HWPX (OWPML, a zip of XML parts) -> Markdown: headings, lists, tables, bold, footnotes and text boxes.
 
 import type { ImportWarning } from '../../shared/importTypes'
-import { classifyParagraph, render, tidy, plainOf, type Block, type ParaInfo, type Seg } from './hwpBlocks'
+import { classifyParagraph, Numbering, render, tidy, plainOf, type Block, type LevelDef, type ParaInfo, type Seg } from './hwpBlocks'
 import { escapeInline } from './markdownEscape'
 import { markdownStats } from './markdownStats'
 import { attr, child, childrenNamed, descend, descendAll, kids, parseXml, tagOf, textOf, type XNode } from './ooxml'
@@ -18,10 +18,14 @@ interface Header {
   paras: Map<string, ParaInfo>
   styles: Map<string, string>
   bold: Set<string>
+  numberings: Map<number, LevelDef[]>
 }
 
 interface Ctx {
   header: Header
+  numbering: Numbering
+  /** The numbering of the section's outline (headings), which outline paragraph shapes use when they name none. */
+  outlineId: number
   images: number
   notes: string[]
 }
@@ -35,14 +39,27 @@ function parseHeader(nodes: XNode[]): Header {
     paras.set(attr(p, 'id') ?? '', {
       heading: h ? (attr(h, 'type') ?? 'NONE').toUpperCase() : 'NONE',
       level: Number(h ? attr(h, 'level') : 0) || 0,
-      left: Number(leftNode ? attr(leftNode, 'value') : 0) || 0
+      left: Number(leftNode ? attr(leftNode, 'value') : 0) || 0,
+      numId: h && ['OUTLINE', 'NUMBER'].includes((attr(h, 'type') ?? '').toUpperCase()) ? Number(attr(h, 'idRef')) || 0 : 0
     })
   }
   const styles = new Map<string, string>()
   for (const s of descendAll(nodes, 'hh:style')) styles.set(attr(s, 'id') ?? '', attr(s, 'name') ?? '')
   const bold = new Set<string>()
   for (const c of descendAll(nodes, 'hh:charPr')) if (child(c, 'hh:bold')) bold.add(attr(c, 'id') ?? '')
-  return { paras, styles, bold }
+  // automatic numbering: the text around the number ("^1.") and its format, one definition per level
+  const numberings = new Map<number, LevelDef[]>()
+  for (const n of descendAll(nodes, 'hh:numbering')) {
+    const levels: LevelDef[] = []
+    for (const h of childrenNamed(n, 'hh:paraHead')) {
+      const level = Number(attr(h, 'level')) - 1
+      if (!(level >= 0 && level < 10)) continue
+      levels[level] = { format: (attr(h, 'numFormat') ?? 'DIGIT').toUpperCase(), text: textOf(kids(h)), start: Number(attr(h, 'start')) || 1 }
+    }
+    for (let l = 0; l < levels.length; l++) levels[l] ??= { format: 'DIGIT', text: `^${l + 1}.`, start: 1 }
+    if (levels.length) numberings.set(Number(attr(n, 'id')) || 0, levels)
+  }
+  return { paras, styles, bold, numberings }
 }
 
 /** The text of an `hp:t` element: plain text with tabs, line breaks and fixed spaces turned into spaces. */
@@ -71,9 +88,11 @@ function findSubLists(nodes: XNode[], out: XNode[] = []): XNode[] {
   return out
 }
 
-function blockOfParagraph(p: XNode, segs: Seg[], ctx: Ctx): Block | null {
-  const info = ctx.header.paras.get(attr(p, 'paraPrIDRef') ?? '') ?? { heading: 'NONE', level: 0, left: 0 }
-  return classifyParagraph(segs, info, ctx.header.styles.get(attr(p, 'styleIDRef') ?? '') ?? '')
+const paraInfoOf = (p: XNode, ctx: Ctx): ParaInfo => ctx.header.paras.get(attr(p, 'paraPrIDRef') ?? '') ?? { heading: 'NONE', level: 0, left: 0 }
+
+function blockOfParagraph(p: XNode, segs: Seg[], ctx: Ctx, label: string | null): Block | null {
+  const info = paraInfoOf(p, ctx)
+  return classifyParagraph(segs, info, ctx.header.styles.get(attr(p, 'styleIDRef') ?? '') ?? '', label)
 }
 
 function cellParagraphs(tc: XNode): string[] {
@@ -156,10 +175,15 @@ function handleObject(node: XNode, bold: boolean, segs: Seg[], flush: () => void
 
 function handleParagraph(p: XNode, out: Block[], ctx: Ctx): void {
   let segs: Seg[] = []
+  // numbered paragraphs are counted whether or not they have text, like the word processor does
+  const info = paraInfoOf(p, ctx)
+  const numId = info.numId || (info.heading === 'OUTLINE' ? ctx.outlineId : 0)
+  let label = numId ? ctx.numbering.next(numId, info.level) : null
   const flush = (): void => {
-    const b = blockOfParagraph(p, segs, ctx)
-    if (b) out.push(b)
+    const b = blockOfParagraph(p, segs, ctx, label)
+    if (b) label = null // only the first piece of a paragraph that a table splits carries the number
     segs = []
+    if (b) out.push(b)
   }
   for (const run of childrenNamed(p, 'hp:run')) {
     const bold = ctx.header.bold.has(attr(run, 'charPrIDRef') ?? '')
@@ -199,12 +223,15 @@ export async function convertHwpx(bytes: Uint8Array): Promise<Converted> {
   }
   if (sectionPaths.length === 0) throw new Error('not a HWPX file')
 
-  const ctx: Ctx = { header: parseHeader((await read('Contents/header.xml')) ?? []), images: 0, notes: [] }
+  const header = parseHeader((await read('Contents/header.xml')) ?? [])
+  const ctx: Ctx = { header, numbering: new Numbering(header.numberings), outlineId: 0, images: 0, notes: [] }
   const blocks: Block[] = []
   for (const path of sectionPaths) {
     const sec = await read(path)
     const root = sec?.find((n) => tagOf(n) === 'hs:sec')
     if (!root) continue
+    const secPr = descendAll([root], 'hp:secPr')[0]
+    if (secPr) ctx.outlineId = Number(attr(secPr, 'outlineShapeIDRef')) || 0
     for (const p of childrenNamed(root, 'hp:p')) handleParagraph(p, blocks, ctx)
   }
 

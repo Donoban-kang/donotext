@@ -30,3 +30,7 @@ export const WORD_KOREAN_FONT = '맑은 고딕'
 
 /** Letters official documents use as typed bullets ("o 내용", "ㅇ 내용"), and what may follow them. */
 export const LETTER_BULLET_RE = /^[oㅇ]\s+(?=[\p{Script=Hangul}\d“‘(「])/u
+
+/** The labels of automatic numbering in Hangul: 가 나 다 ... 하, and ㄱ ㄴ ㄷ ... ㅎ. */
+export const HANGUL_SYLLABLE_LABELS = [...'가나다라마바사아자차카타파하']
+export const HANGUL_JAMO_LABELS = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ']

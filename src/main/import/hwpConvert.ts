@@ -5,7 +5,7 @@
 import { inflateRawSync } from 'node:zlib'
 import * as CFB from 'cfb'
 import type { ImportWarning } from '../../shared/importTypes'
-import { classifyParagraph, plainOf, render, tidy, type Block, type ParaInfo, type Seg } from './hwpBlocks'
+import { classifyParagraph, Numbering, plainOf, render, tidy, type Block, type LevelDef, type ParaInfo, type Seg } from './hwpBlocks'
 import { markdownStats } from './markdownStats'
 import type { Converted } from './types'
 
@@ -23,6 +23,7 @@ const MAX_DEPTH = 40
 const TAG_STYLE = 0x1a
 const TAG_PARA_SHAPE = 0x19
 const TAG_CHAR_SHAPE = 0x15
+const TAG_NUMBERING = 0x17
 const TAG_PARA_HEADER = 0x42
 const TAG_PARA_TEXT = 0x43
 const TAG_PARA_CHAR_SHAPE = 0x44
@@ -73,18 +74,44 @@ interface DocInfo {
   styleShape: number[]
   /** character shape ids drawn bold */
   bold: Set<number>
+  /** automatic numberings, by their (1-based) id */
+  numberings: Map<number, LevelDef[]>
+}
+
+// how the numbers of a level look (bits 5-8 of its attributes)
+const NUMBER_FORMATS = ['DIGIT', 'CIRCLED_DIGIT', 'ROMAN_CAPITAL', 'ROMAN_SMALL', 'LATIN_CAPITAL', 'LATIN_SMALL', 'CIRCLED_LATIN_CAPITAL', 'CIRCLED_LATIN_SMALL', 'HANGUL_SYLLABLE', 'CIRCLED_HANGUL_SYLLABLE', 'HANGUL_JAMO', 'CIRCLED_HANGUL_JAMO']
+
+function parseNumbering(d: Buffer): LevelDef[] | null {
+  const levels: LevelDef[] = []
+  let o = 0
+  for (let l = 0; l < 7; l++) {
+    if (o + 14 > d.length) return null
+    const attr = d.readUInt32LE(o)
+    o += 12
+    const n = d.readUInt16LE(o)
+    if (o + 2 + n * 2 > d.length) return null
+    levels.push({ format: NUMBER_FORMATS[(attr >>> 5) & 0xf] ?? 'DIGIT', text: d.subarray(o + 2, o + 2 + n * 2).toString('utf16le'), start: 1 })
+    o += 2 + n * 2
+  }
+  // the start number of the first level, then (in newer files) one for every level
+  if (o + 2 <= d.length) levels[0]!.start = d.readUInt16LE(o) || 1
+  if (o + 2 + 28 <= d.length) for (let l = 0; l < 7; l++) levels[l]!.start = d.readUInt32LE(o + 2 + l * 4) || 1
+  return levels
 }
 
 const HEAD_KINDS = ['NONE', 'OUTLINE', 'NUMBER', 'BULLET']
 
 function parseDocInfo(roots: Rec[]): DocInfo {
-  const info: DocInfo = { paras: [], styleNames: [], styleShape: [], bold: new Set() }
+  const info: DocInfo = { paras: [], styleNames: [], styleShape: [], bold: new Set(), numberings: new Map() }
+  let numberingCount = 0
   let charShapes = 0
   for (const r of roots) {
     const d = r.data
     if (r.tag === TAG_PARA_SHAPE && d.length >= 16) {
       const a = d.readUInt32LE(0)
-      info.paras.push({ heading: HEAD_KINDS[(a >>> 23) & 3] ?? 'NONE', level: (a >>> 25) & 7, left: d.readInt32LE(4) })
+      const heading = HEAD_KINDS[(a >>> 23) & 3] ?? 'NONE'
+      const numId = d.length >= 32 && (heading === 'OUTLINE' || heading === 'NUMBER') ? d.readUInt16LE(30) : 0
+      info.paras.push({ heading, level: (a >>> 25) & 7, left: d.readInt32LE(4), numId })
     } else if (r.tag === TAG_STYLE && d.length >= 6) {
       const n = d.readUInt16LE(0)
       const name = d.subarray(2, 2 + n * 2).toString('utf16le')
@@ -93,6 +120,10 @@ function parseDocInfo(roots: Rec[]): DocInfo {
       o += 2 + d.readUInt16LE(o) * 2 // the English name
       info.styleNames.push(name)
       info.styleShape.push(o + 6 <= d.length ? d.readUInt16LE(o + 4) : 0)
+    } else if (r.tag === TAG_NUMBERING) {
+      const levels = parseNumbering(d)
+      numberingCount++
+      if (levels) info.numberings.set(numberingCount, levels)
     } else if (r.tag === TAG_CHAR_SHAPE) {
       // 7 font ids, 7 ratios, 7 spacings, 7 relative sizes, 7 offsets, base size: the attributes follow (bit 1 = bold)
       if (d.length >= 50 && (d.readUInt32LE(46) & 2) !== 0) info.bold.add(charShapes)
@@ -108,6 +139,9 @@ function inflate(buf: Buffer, compressed: boolean): Buffer {
 
 interface Ctx {
   doc: DocInfo
+  numbering: Numbering
+  /** The numbering of the section's outline (headings), which outline paragraph shapes use when they name none. */
+  outlineId: number
   images: number
   notes: string[]
   depth: number
@@ -133,6 +167,9 @@ function handleParagraph(rec: Rec, out: Block[], ctx: Ctx): void {
   const info: ParaInfo = ctx.doc.paras[shapeId] ?? { heading: 'NONE', level: 0, left: 0 }
   const styleName = ctx.doc.styleNames[styleId] ?? ''
 
+  // numbered paragraphs are counted whether or not they have text, like the word processor does
+  const numId = info.numId || (info.heading === 'OUTLINE' ? ctx.outlineId : 0)
+  let label = numId ? ctx.numbering.next(numId, info.level) : null
   const ctrls = rec.kids.filter((k) => k.tag === TAG_CTRL_HEADER)
   const textRec = rec.kids.find((k) => k.tag === TAG_PARA_TEXT)
   const runs = charShapeRuns(rec)
@@ -145,7 +182,8 @@ function handleParagraph(rec: Rec, out: Block[], ctx: Ctx): void {
       out.push({ kind: 'paragraph', md: plainOf(clean).trim() })
       return
     }
-    const block = classifyParagraph(clean, info, styleName)
+    const block = classifyParagraph(clean, info, styleName, label)
+    label = null // only the first piece of a paragraph that a table splits carries the number
     if (block) out.push(block)
   }
 
@@ -355,12 +393,16 @@ export async function convertHwp(bytes: Uint8Array): Promise<Converted> {
     .sort((a, b) => a.n - b.n)
   if (sections.length === 0) throw new HwpFormatError('no body')
 
-  const ctx: Ctx = { doc, images: 0, notes: [], depth: 0 }
+  const ctx: Ctx = { doc, numbering: new Numbering(doc.numberings), outlineId: 0, images: 0, notes: [], depth: 0 }
   const blocks: Block[] = []
   for (const s of sections) {
     const data = stream(s.path)
     if (!data) continue
-    for (const rec of readRecords(inflate(data, compressed))) if (rec.tag === TAG_PARA_HEADER) handleParagraph(rec, blocks, ctx)
+    const records = readRecords(inflate(data, compressed))
+    // the section definition (in the first paragraph) names the numbering of the outline: its id is 18 bytes in
+    const secd = records[0]?.kids.find((k) => k.tag === TAG_CTRL_HEADER && ctrlIdOf(k) === 'secd')
+    if (secd && secd.data.length >= 20) ctx.outlineId = secd.data.readUInt16LE(18)
+    for (const rec of records) if (rec.tag === TAG_PARA_HEADER) handleParagraph(rec, blocks, ctx)
   }
 
   const body = render(blocks, ctx.notes)
