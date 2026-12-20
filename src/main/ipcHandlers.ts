@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { APP_NAME, AUTHOR, RELEASES_URL, REPO_URL, type AppInfo } from '../shared/appInfo'
 import { MARKDOWN_EXTENSIONS } from '../shared/fileKind'
 import { basename } from 'node:path'
-import type { ImportLabels, ImportOutcome, ImportProgress } from '../shared/importTypes'
+import { validScanData, type ImportLabels, type ImportOutcome, type ImportProgress } from '../shared/importTypes'
 import { IPC } from '../shared/ipc'
 import type { ExportService } from './services/exportService'
 import type { FsService } from './services/fsService'
@@ -133,6 +133,13 @@ export function registerIpc({ fs, sessions, watcher, images, exports, imports, g
   ipcMain.handle(IPC.writeBackup, (_e, id, text) => sessions.writeBackup(str(id, 'docId', 64), str(text, 'text', Number.MAX_SAFE_INTEGER)))
   ipcMain.handle(IPC.clearBackup, (_e, id) => sessions.clearBackup(str(id, 'docId', 64)))
   ipcMain.handle(IPC.loadBackups, () => sessions.readBackups())
+  ipcMain.handle(IPC.saveScan, (_e, id, scan) => {
+    const valid = validScanData(scan)
+    if (!valid) throw new Error('Invalid scan data')
+    return sessions.writeScan(str(id, 'docId', 64), valid)
+  })
+  ipcMain.handle(IPC.clearScan, (_e, id) => sessions.clearScan(str(id, 'docId', 64)))
+  ipcMain.handle(IPC.loadScans, () => sessions.readScans())
 
   ipcMain.handle(IPC.saveImage, (_e, docPath, bytes, ext) => {
     if (docPath !== null) str(docPath, 'docPath')

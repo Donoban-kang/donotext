@@ -199,7 +199,10 @@ export function createCommands(deps: CommandDeps) {
     flush()
     const id = docs().openUntitled(name)
     docs().setText(id, outcome.markdown, 'import')
-    if (outcome.scan) useScan.getState().set(id, outcome.scan)
+    if (outcome.scan) {
+      useScan.getState().set(id, outcome.scan)
+      void api.saveScan(id, outcome.scan).catch(() => undefined) // kept for the next start; failing only loses that
+    }
     lay().openDoc(id, 'wysiwyg')
     notify({ kind: 'info', message: t('importDone', { name: outcome.baseName, summary: importSummary(outcome) }) })
     for (const w of outcome.warnings) {

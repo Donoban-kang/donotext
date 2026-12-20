@@ -157,7 +157,6 @@ export const ko = {
   scanNextPage: '다음 쪽 ▶',
   scanPageOf: '{n} / {total}쪽',
   scanDoubts: '확인 필요 {n}곳',
-  scanNeedsWysiwyg: '쪽 이동과 확인 필요 이동은 편집 보기에서 쓸 수 있어요.',
   importStatHeadings: '제목 {n}',
   importStatTables: '표 {n}',
   importStatLists: '목록 {n}',

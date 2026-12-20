@@ -76,6 +76,21 @@ export interface ScanData {
   parts: number[]
 }
 
+/** A scan record read from disk or from the renderer: only well-formed pictures and part numbers are accepted. */
+export function validScanData(v: unknown): ScanData | null {
+  if (typeof v !== 'object' || v === null) return null
+  const { images, parts } = v as { images?: unknown; parts?: unknown }
+  if (!Array.isArray(images) || !Array.isArray(parts) || images.length === 0 || images.length > 500 || parts.length > 5000) return null
+  let total = 0
+  for (const im of images) {
+    if (typeof im !== 'string' || !im.startsWith('data:image/jpeg;base64,')) return null
+    total += im.length
+    if (total > 80 * 1024 * 1024) return null
+  }
+  for (const p of parts) if (!Number.isInteger(p) || (p as number) < -1 || (p as number) >= images.length) return null
+  return { images: images as string[], parts: parts as number[] }
+}
+
 export interface ImportResult {
   ok: true
   format: ImportFormat

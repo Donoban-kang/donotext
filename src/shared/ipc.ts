@@ -1,6 +1,6 @@
 import type { AppInfo, UpdateResult } from './appInfo'
 import type { DirEntry, DropEntry, ReadResult } from './fsTypes'
-import type { ImportLabels, ImportOutcome, ImportProgress } from './importTypes'
+import type { ImportLabels, ImportOutcome, ImportProgress, ScanData } from './importTypes'
 import type { SessionData } from './session'
 import type { Encoding, Eol } from './textFormat'
 
@@ -28,6 +28,9 @@ export const IPC = {
   writeBackup: 'session:backup',
   clearBackup: 'session:clearBackup',
   loadBackups: 'session:backups',
+  saveScan: 'session:saveScan',
+  clearScan: 'session:clearScan',
+  loadScans: 'session:scans',
   exportHtml: 'export:html',
   exportPdf: 'export:pdf',
   exportDocx: 'export:docx',
@@ -63,6 +66,10 @@ export interface DonotextApi {
   writeBackup(docId: string, text: string): Promise<void>
   clearBackup(docId: string): Promise<void>
   loadBackups(): Promise<Record<string, string>>
+  /** The page pictures of scanned (OCR) documents, kept so the comparison panel survives a restart. */
+  saveScan(docId: string, scan: ScanData): Promise<void>
+  clearScan(docId: string): Promise<void>
+  loadScans(): Promise<Record<string, ScanData>>
   /** Both resolve to the chosen file path, or null when the user cancels the save dialog. */
   exportHtml(html: string, suggestedName: string, docPath: string | null): Promise<string | null>
   exportPdf(html: string, suggestedName: string, docPath: string | null): Promise<string | null>

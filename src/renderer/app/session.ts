@@ -5,6 +5,7 @@ import type { createDocumentsStore } from '../store/documents'
 import type { createLayoutStore } from '../store/layoutStore'
 import type { createWorkspaceStore } from '../store/workspace'
 import { flushAllEditors } from '../editor/sync'
+import { useScan } from '../store/scan'
 import { createBackupWriter } from './backup'
 import { t } from './i18n'
 import type { Toast } from './commands'
@@ -109,11 +110,13 @@ export async function restoreSession(deps: RestoreDeps): Promise<boolean> {
   // Backups of documents that never made it into the saved session are recovered too.
   const known = new Set(session.docs.map((d) => d.id))
   const orphans: string[] = []
+  const orphanIds = new Map<string, string>()
   for (const [oldId, text] of Object.entries(backups)) {
     if (known.has(oldId) || !text) continue
     const id = documents.getState().openUntitled()
     documents.getState().setText(id, text, 'restore')
     orphans.push(id)
+    orphanIds.set(oldId, id)
     consumed.add(oldId)
     recovered++
   }
@@ -125,6 +128,21 @@ export async function restoreSession(deps: RestoreDeps): Promise<boolean> {
   for (const id of orphans) layout.getState().openTabInActive({ kind: 'doc', docId: id, view: 'wysiwyg' })
   workspace.getState().setRoot(session.folder)
   workspace.getState().setRecent(session.recent)
+
+  // The page pictures of scanned documents follow their documents to the new ids; those of closed documents go.
+  // (New ids can equal old ones, so every old file is removed before the new ones are written.)
+  try {
+    const scans = await api.loadScans()
+    await Promise.all(Object.keys(scans).map((oldId) => api.clearScan(oldId).catch(() => undefined)))
+    for (const [oldId, scan] of Object.entries(scans)) {
+      const id = idMap.get(oldId) ?? orphanIds.get(oldId)
+      if (!id) continue
+      useScan.getState().set(id, scan)
+      await api.saveScan(id, scan).catch(() => undefined)
+    }
+  } catch {
+    // restore without the comparison pictures
+  }
 
   // Persist the recovered edits under their new ids first, only then drop the backups that were used.
   // Backups that could not be placed anywhere stay on disk for the next start.
