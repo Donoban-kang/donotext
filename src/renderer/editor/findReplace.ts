@@ -34,13 +34,33 @@ export interface SearchState {
 
 export const searchKey = new PluginKey<SearchState>('donotextSearch')
 
-function computeMatches(doc: PMNode, query: string, caseSensitive: boolean): MatchRange[] {
+/** Matches in a whole document. Each block's text is searched as one string, so a match may span bold, italic or link changes. */
+export function computeMatches(doc: PMNode, query: string, caseSensitive: boolean): MatchRange[] {
   const out: MatchRange[] = []
-  // Matches are found within single text nodes, so a match cannot span a formatting change.
+  if (!query) return out
   doc.descendants((node, pos) => {
-    if (node.isText && node.text) {
-      for (const m of findMatches(node.text, query, { caseSensitive })) out.push({ from: pos + m.from, to: pos + m.to })
+    if (!node.isTextblock) return true
+    let text = ''
+    const at: number[] = [] // document position of each UTF-16 unit of `text`
+    node.forEach((child, offset) => {
+      const start = pos + 1 + offset
+      if (child.isText && child.text) {
+        for (let i = 0; i < child.text.length; i++) {
+          text += child.text[i]
+          at.push(start + i)
+        }
+      } else {
+        // an image, a line break or the like: one character no query matches, so a match never spans it
+        text += '\uFFFC'
+        at.push(start)
+      }
+    })
+    for (const m of findMatches(text, query, { caseSensitive })) {
+      const from = at[m.from]
+      const last = at[m.to - 1]
+      if (from !== undefined && last !== undefined) out.push({ from, to: last + 1 })
     }
+    return false
   })
   return out
 }
