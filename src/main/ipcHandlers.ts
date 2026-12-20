@@ -148,6 +148,9 @@ export function registerIpc({ fs, sessions, watcher, images, exports, imports, g
   ipcMain.handle(IPC.exportPdf, (_e, html, name, docPath) =>
     exports.exportPdf(str(html, 'html', MAX_EXPORT_HTML), str(name, 'name', 255), optionalPath(docPath))
   )
+  ipcMain.handle(IPC.exportDocx, (_e, markdown, name, docPath) =>
+    exports.exportDocx(str(markdown, 'markdown', MAX_EXPORT_HTML), str(name, 'name', 255), optionalPath(docPath))
+  )
   ipcMain.handle(IPC.printDocument, (_e, html, _name, docPath) =>
     exports.printDocument(str(html, 'html', MAX_EXPORT_HTML), optionalPath(docPath))
   )

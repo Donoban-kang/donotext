@@ -10,7 +10,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 let dir: string
 let fsvc: FsService
 let target: string | null
-const showSaveDialog = vi.fn(async (_o: { defaultName: string; ext: 'html' | 'pdf' }) => target)
+const showSaveDialog = vi.fn(async (_o: { defaultName: string; ext: 'html' | 'pdf' | 'docx' }) => target)
 const renderPdf = vi.fn(async (_html: string) => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]))
 const printHtml = vi.fn(async (_html: string) => true)
 let svc: ExportService
@@ -88,6 +88,31 @@ describe('exportPdf and remote content', () => {
     const html = page("default-src 'none'; img-src data: http: https: file:")
     await svc.exportHtml(html, 'a', null)
     expect(await readFile(target!, 'utf8')).toBe(html)
+  })
+})
+
+describe('exportDocx', () => {
+  it('asks for a .docx name, reads pictures next to the document and writes a zip', async () => {
+    await mkdir(join(dir, 'assets'))
+    // a PNG header with a 2x3 size, long enough to be measured
+    await writeFile(join(dir, 'assets', 'a b.png'), new Uint8Array([...PNG, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 3, 8, 6, 0, 0, 0]))
+    const doc = join(dir, 'note.md')
+    target = join(dir, 'out')
+    const path = await svc.exportDocx('# 제목\n\n![그림](assets/a%20b.png)\n', 'note.md', doc)
+    expect(path).toBe(join(dir, 'out.docx'))
+    expect(showSaveDialog).toHaveBeenCalledWith({ defaultName: 'note.docx', ext: 'docx' })
+    const bytes = await readFile(path!)
+    expect([...bytes.subarray(0, 2)]).toEqual([0x50, 0x4b])
+    const JSZip = (await import('jszip')).default
+    const zip = await JSZip.loadAsync(bytes)
+    expect(Object.keys(zip.files).some((n) => n.startsWith('word/media/'))).toBe(true)
+  })
+  it('does nothing when the dialog is cancelled and refuses to overwrite the source', async () => {
+    target = null
+    expect(await svc.exportDocx('x', 'a.md', null)).toBeNull()
+    const doc = join(dir, 'x.docx')
+    target = doc
+    await expect(svc.exportDocx('x', 'x', doc)).rejects.toThrow()
   })
 })
 

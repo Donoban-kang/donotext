@@ -195,6 +195,11 @@ export function createMockApi(
     async exportPdf(_html, suggestedName) {
       return `/exports/${suggestedName.replace(/\.[^.]*$/, '')}.pdf`
     },
+    async exportDocx(markdown, suggestedName) {
+      const p = `/exports/${suggestedName.replace(/\.[^.]*$/, '')}.docx`
+      files.set(p, { text: markdown, eol: 'lf', bom: false })
+      return p
+    },
     async printDocument() {
       printCalls += 1
       return true
