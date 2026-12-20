@@ -10,10 +10,21 @@ export interface HwpxParaShape {
   heading?: 'NONE' | 'OUTLINE' | 'NUMBER' | 'BULLET'
   level?: number
   left?: number
+  /** The numbering this shape uses (idRef); 0: the section's outline numbering. */
+  numId?: number
+}
+
+export interface HwpxNumbering {
+  id: number
+  /** [numFormat, text] per level */
+  levels: Array<[string, string]>
 }
 
 export interface HwpxOptions {
   paraShapes?: HwpxParaShape[]
+  numberings?: HwpxNumbering[]
+  /** The outline numbering of the section (outlineShapeIDRef). */
+  outlineId?: number
   styles?: Array<{ id: number; name: string; paraPr?: number }>
   boldChars?: number[]
   /** Section bodies (the XML inside `hs:sec`). Several entries make several section files. */
@@ -76,16 +87,19 @@ export async function makeHwpx(opts: HwpxOptions): Promise<Uint8Array> {
   const shapes = (opts.paraShapes ?? [])
     .map(
       (s) =>
-        `<hh:paraPr id="${s.id}"><hh:heading type="${s.heading ?? 'NONE'}" idRef="0" level="${s.level ?? 0}"/><hh:margin><hc:intent value="0" unit="HWPUNIT"/><hc:left value="${s.left ?? 0}" unit="HWPUNIT"/></hh:margin></hh:paraPr>`
+        `<hh:paraPr id="${s.id}"><hh:heading type="${s.heading ?? 'NONE'}" idRef="${s.numId ?? 0}" level="${s.level ?? 0}"/><hh:margin><hc:intent value="0" unit="HWPUNIT"/><hc:left value="${s.left ?? 0}" unit="HWPUNIT"/></hh:margin></hh:paraPr>`
     )
     .join('')
   const styles = (opts.styles ?? []).map((s) => `<hh:style id="${s.id}" type="PARA" name="${s.name}" paraPrIDRef="${s.paraPr ?? 0}" charPrIDRef="0"/>`).join('')
   const chars = ['<hh:charPr id="0"/>', ...(opts.boldChars ?? []).map((id) => `<hh:charPr id="${id}"><hh:bold/></hh:charPr>`)].join('')
+  const numberings = (opts.numberings ?? [])
+    .map((n) => `<hh:numbering id="${n.id}" start="0">${n.levels.map(([f, t], k) => `<hh:paraHead start="1" level="${k + 1}" numFormat="${f}">${t}</hh:paraHead>`).join('')}</hh:numbering>`)
+    .join('')
   zip.file(
     'Contents/header.xml',
-    `<?xml version="1.0" encoding="UTF-8"?><hh:head ${NS}><hh:refList><hh:charProperties>${chars}</hh:charProperties><hh:paraProperties>${shapes}</hh:paraProperties><hh:styles>${styles}</hh:styles></hh:refList></hh:head>`
+    `<?xml version="1.0" encoding="UTF-8"?><hh:head ${NS}><hh:refList><hh:numberings>${numberings}</hh:numberings><hh:charProperties>${chars}</hh:charProperties><hh:paraProperties>${shapes}</hh:paraProperties><hh:styles>${styles}</hh:styles></hh:refList></hh:head>`
   )
-  opts.sections.forEach((body, k) => zip.file(`Contents/section${k}.xml`, `<?xml version="1.0" encoding="UTF-8"?><hs:sec ${NS}>${body}</hs:sec>`))
+  opts.sections.forEach((body, k) => zip.file(`Contents/section${k}.xml`, `<?xml version="1.0" encoding="UTF-8"?><hs:sec ${NS}>${k === 0 && opts.outlineId ? `<hp:secPr outlineShapeIDRef="${opts.outlineId}"/>` : ''}${body}</hs:sec>`))
   if (!opts.noPackage) {
     const order = opts.spine ?? opts.sections.map((_, k) => k)
     const items = opts.sections.map((_, k) => `<opf:item id="section${k}" href="Contents/section${k}.xml" media-type="application/xml"/>`).join('')

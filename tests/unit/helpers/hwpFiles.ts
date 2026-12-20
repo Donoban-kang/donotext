@@ -30,12 +30,26 @@ export function styleRec(name: string, paraShape: number): Buffer {
   return rec(TAG.style, 0, Buffer.concat([u16(name.length), n, u16(0), Buffer.alloc(2), u16(0x412), u16(paraShape), u16(0)]))
 }
 /** kind: 0 none, 1 outline, 2 number, 3 bullet */
-export function paraShapeRec(kind = 0, level = 0, left = 0): Buffer {
+export function paraShapeRec(kind = 0, level = 0, left = 0, numId = 0): Buffer {
   const d = Buffer.alloc(54)
   d.writeUInt32LE(((kind & 3) << 23) | ((level & 7) << 25), 0)
   d.writeInt32LE(left, 4)
+  d.writeUInt16LE(numId, 30)
   return rec(TAG.paraShape, 0, d)
 }
+/** An automatic numbering: seven levels of [format code (0 digits, 1 circled, 8 Hangul syllables...), text]. */
+export function numberingRec(levels: Array<[number, string]>, start = 1): Buffer {
+  const parts: Buffer[] = []
+  for (let l = 0; l < 7; l++) {
+    const [format, text] = levels[l] ?? [0, `^${l + 1}.`]
+    const head = Buffer.alloc(12)
+    head.writeUInt32LE((format << 5) | 0xc, 0)
+    parts.push(head, u16(text.length), Buffer.from(text, 'utf16le'))
+  }
+  parts.push(u16(start))
+  return rec(0x17, 0, Buffer.concat(parts))
+}
+
 export function charShapeRec(bold: boolean): Buffer {
   const d = Buffer.alloc(72)
   d.writeUInt32LE(bold ? 2 : 0, 46)
