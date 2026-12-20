@@ -105,7 +105,11 @@ const EXT_TO_FORMAT: Record<string, ImportFormat> = {
   hwpx: 'hwpx',
   png: 'image',
   jpg: 'image',
-  jpeg: 'image'
+  jpeg: 'image',
+  tif: 'image',
+  tiff: 'image',
+  bmp: 'image',
+  gif: 'image'
 }
 
 /** The importable format of a file name, or null. Case-insensitive. */

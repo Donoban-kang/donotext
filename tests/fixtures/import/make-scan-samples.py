@@ -26,3 +26,11 @@ from reportlab.lib.utils import ImageReader
 c.drawImage(ImageReader(buf), 0, 0, width=595, height=842)
 c.showPage(); c.save()
 print('ok')
+
+# the same scan as other picture files (scanners and phones write these): a two-page LZW gray TIFF, a CCITT G4 TIFF,
+# a 1-bit BMP and a gray GIF
+gray = rgb.convert('L')
+gray.save('scan-sample.tif', save_all=True, append_images=[gray], compression='tiff_lzw')
+bw.save('scan-g4.tif', compression='group4')
+bw.save('scan-sample.bmp')
+gray.save('scan-sample.gif')
