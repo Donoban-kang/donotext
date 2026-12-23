@@ -1,4 +1,4 @@
-import { buildExportHtml } from '../editor/exportHtml'
+import { buildExportHtml, prepareDiagrams } from '../editor/exportHtml'
 import { useDocuments } from '../store/documents'
 import { useLayout } from '../store/layoutStore'
 import { useWorkspace } from '../store/workspace'
@@ -22,7 +22,8 @@ export function getCommands(): Commands {
     setBusy: (message) => useBusy.getState().set(message),
     onFileOpened: (path) => useWorkspace.getState().addRecent(path),
     openFolder: (root) => useWorkspace.getState().setRoot(root),
-    buildExport: buildExportHtml
+    buildExport: buildExportHtml,
+    prepareExport: prepareDiagrams
   })
   return instance
 }

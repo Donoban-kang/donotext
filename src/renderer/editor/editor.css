@@ -44,3 +44,8 @@ textarea.dn-math-input { min-height: 4.5em; }
 
 .dn-wysiwyg mark { background: var(--dn-mark); color: inherit; border-radius: 3px; padding: 0 2px; }
 .dn-wysiwyg sup, .dn-wysiwyg sub { line-height: 0; }
+
+.dn-mermaid { margin: -4px 0 16px; padding: 10px; text-align: center; overflow-x: auto; border: 1px dashed var(--border, #ccc); border-radius: 6px; user-select: none; }
+.dn-mermaid img { max-width: 100%; height: auto; }
+.dn-mermaid-pending { color: var(--muted, #888); font-size: 13px; }
+.dn-mermaid-error { color: #b3261e; font-size: 13px; text-align: left; }

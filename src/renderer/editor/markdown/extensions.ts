@@ -12,6 +12,7 @@ import { FrontMatter } from './frontMatterNode'
 import { markdownDestination } from './markdownText'
 import { inlineMarks } from './inlineMarks'
 import { MathBlock, MathInline } from './math'
+import { mermaidPreview } from './mermaidBlock'
 import { RawMarkdownBlock, RawMarkdownInline } from './rawMarkdown'
 import { RawHtmlBlock, RawHtmlInline } from './rawHtml'
 
@@ -61,7 +62,11 @@ export function getExtensions(): Extensions {
     LinkMd.configure({ openOnClick: false, isAllowedUri: (url: string) => isSafeLinkUrl(url) }),
     Markdown,
     MarkdownEscapes,
-    CodeBlockLowlight.configure({ lowlight }),
+    CodeBlockLowlight.extend({
+      addProseMirrorPlugins() {
+        return [...(this.parent?.() ?? []), mermaidPreview]
+      }
+    }).configure({ lowlight }),
     Table,
     TableRow,
     TableHeader,

@@ -7,6 +7,7 @@ import type { createDocumentsStore } from '../store/documents'
 import { tabDocIds, type createLayoutStore } from '../store/layoutStore'
 import { useScan } from '../store/scan'
 import { buildDiffHtml } from '../editor/diffExport'
+import type { MermaidResult } from '../editor/markdown/mermaidRender'
 import { t, type MessageKey } from './i18n'
 
 export type UnsavedChoice = 'save' | 'discard' | 'cancel'
@@ -38,7 +39,9 @@ export interface CommandDeps {
   /** Shows a dropped folder in the sidebar. */
   openFolder?(root: string): void
   /** Builds the sanitized HTML document for an export (needs a DOM, so it is injected). */
-  buildExport?: (markdown: string, title: string) => string
+  buildExport?: (markdown: string, title: string, diagrams?: Map<string, MermaidResult>) => string
+  /** Draws what an export needs ahead of time (mermaid diagrams), to pass on to `buildExport`. */
+  prepareExport?: (markdown: string) => Promise<Map<string, MermaidResult>>
 }
 
 const samePath = (a: string, b: string): boolean => a.replace(/\\/g, '/') === b.replace(/\\/g, '/')
@@ -374,6 +377,12 @@ export function createCommands(deps: CommandDeps) {
     return a ? closeTab(a.leafId, a.index) : false
   }
 
+  /** The page for an export or print, with the document's diagrams drawn first when that is available. */
+  async function buildPage(text: string, title: string): Promise<string> {
+    const diagrams = deps.prepareExport ? await deps.prepareExport(text) : undefined
+    return diagrams?.size ? deps.buildExport!(text, title, diagrams) : deps.buildExport!(text, title)
+  }
+
   /** Exports the active document as a standalone HTML file or a PDF. Resolves to the file path, or null. */
   async function exportActive(kind: 'html' | 'pdf' | 'docx'): Promise<string | null> {
     flush()
@@ -391,8 +400,8 @@ export function createCommands(deps: CommandDeps) {
         kind === 'docx'
           ? await api.exportDocx(doc.text, doc.name, doc.path)
           : kind === 'html'
-            ? await api.exportHtml(deps.buildExport!(doc.text, title), doc.name, doc.path)
-            : await api.exportPdf(deps.buildExport!(doc.text, title), doc.name, doc.path)
+            ? await api.exportHtml(await buildPage(doc.text, title), doc.name, doc.path)
+            : await api.exportPdf(await buildPage(doc.text, title), doc.name, doc.path)
       if (out) notify({ kind: 'info', message: t('exported', { path: out }) })
       return out
     } catch (e) {
@@ -430,7 +439,7 @@ export function createCommands(deps: CommandDeps) {
     }
     const doc = docs().docs[id]
     try {
-      return await api.printDocument(deps.buildExport(doc.text, doc.name.replace(/\.[^.]*$/, '')), doc.name, doc.path)
+      return await api.printDocument(await buildPage(doc.text, doc.name.replace(/\.[^.]*$/, '')), doc.name, doc.path)
     } catch (e) {
       notify({ kind: 'error', message: t('printFailed', { reason: reason(e) }) })
       return false
